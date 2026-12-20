@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0c1020">
+<meta name="referrer" content="no-referrer">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="T-1 雷达">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://qt.gtimg.cn https://web.ifzq.gtimg.cn https://np-listapi.eastmoney.com https://push2ex.eastmoney.com; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>T-1 事件雷达</title>
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="board.css">
+<link rel="stylesheet" href="mobile.css">
+<script src="market.js" defer></script>
+<script src="recognition.js" defer></script>
+<script src="seed.js"  defer></script>
+<script src="app.js" defer></script>
+<script src="board.js" defer></script>
+<script src="portfolio.js" defer></script>
+<script src="mobile.js" defer></script>
+</head>
+<body>
+<header>
+  <div class="brand"><div class="logo">T1</div><div><h1>T-1 事件雷达</h1><div class="muted">事件分级 · 三日跟踪 · 首板筛选 · 实时推送</div></div></div>
+  <nav class="model-nav" aria-label="选股模型">
+    <a id="radarLink" href="#" aria-current="page">事件雷达</a>
+    <a id="boardLink" href="#board">一进二战法</a>
+    <a id="holdLink" href="#holdings">持仓优化</a>
+  </nav>
+  <div class="controls"><span id="light"></span><b id="session">休市</b><time id="clock"></time>
+    <button class="accent" id="push">开启推送</button><button id="refresh">刷新</button><button id="settings">设置</button>
+  </div>
+</header>
+<main>
+  <div id="eventDashboard">
+  <div id="mobileStatus" role="status"></div>
+  <div class="notice"><b>提示</b><span>选股按事件分组，同一事件内先看关联强度，再看竞价表现。强关联仅表示联系紧密，不代表利好。</span><button class="text" id="source">正在连接行情</button></div>
+  <section id="myPositions" aria-label="我的持仓">
+    <div class="toolbar holdings"><h2>我的持仓</h2><span id="assets"></span><div class="tools"><button class="accent" id="upload">上传持仓截图</button><button id="edit">编辑</button></div></div>
+    <input type="file" id="picture" accept="image/*" hidden>
+    <div id="ocrProgress" role="status" hidden></div>
+    <div class="positions"  id="positions"></div>
+  </section>
+  <div class="trio">
+    <section class="panel events"><div class="toolbar"><h2>T-1 事件</h2><span id="eventSync">正在检查事件…</span><button class="text end" id="gradeHelp" data-explain>分级说明</button><button class="text" data-new>＋ 新增</button></div><div id="eventMode" class="filters" role="group" aria-label="事件重要等级"></div><div id="historyInfo" hidden></div><div class="stream" id="events"></div></section>
+    <section class="panel auction"><div class="toolbar"><h2>事件选股</h2><span id="phase"></span><div class="tools filters" id="mode"></div></div>
+      <div class="filters" id="relations" role="group" aria-label="事件关联强度"></div><div id="selected" hidden></div><div id="stats"></div><div id="auctions" class="stream"></div></section>
+    <section class="panel flash"><div class="toolbar"><h2>7×24 快讯</h2><span id="ticker">自动分级 · 15 秒检查</span></div><div class="stream" id="feed"></div></section>
+  </div>
+  <div class="lower">
+    <section class="panel"><div class="toolbar"><h2>标的关注池</h2><span id="poolCount"></span><div class="tools filters" id="watchMode"></div></div>
+    <input id="search" type="search" placeholder="搜索股票代码、名称、题材或事件" aria-label="搜索标的">
+    <div id="pool" class="grid"></div></section>
+    <section class="panel"><div class="toolbar"><h2>实时异动 / 推送</h2><div class="tools"><button id="clear" hidden>清空</button></div></div><div id="alerts"></div></section>
+  </div>
+  </div>
+  <section id="board" hidden aria-label="一进二战法">
+    <div class="board-top">
+      <div class="board-title"><h2>一进二选股</h2><span id="boardDate"></span></div>
+      <div class="board-switch" role="group" aria-label="交易阶段">
+        <button data-view="next" aria-pressed="true">最新候选</button>
+        <button data-view="review" aria-pressed="false">上日复盘</button>
+      </div>
+      <div class="board-actions">
+        <select id="boardScope" aria-label="股票范围"><option value="main">沪深主板</option><option value="growth">创业板与科创板</option><option value="all">沪深 A 股</option></select>
+        <button id="boardHelp">评分说明</button><button id="boardEdit" class="accent">调整条件</button>
+      </div>
+    </div>
+    <div id="boardRules"></div>
+    <div id="boardStatus" role="status"></div>
+    <div id="boardResults" hidden>
+      <div id="boardSteps" role="group" aria-label="筛选阶段"></div>
+      <div class="panel board-list">
+        <div class="board-filters">
+          <h3 id="boardCount"></h3>
+          <div id="boardFilter" class="board-switch" role="group" aria-label="查看筛选结果"></div>
+          <input type="search" id="boardSearch" placeholder="搜索代码、名称或行业" aria-label="搜索首板股">
+        </div>
+        <div id="boardTable"></div>
+      </div>
+      <div id="boardFoot"></div>
+    </div>
+  </section>
+  <section id="portfolio" aria-label="持仓优化" hidden><div id="holdHome"></div><div id="insights"></div></section>
+  <footer><span id="footSource">腾讯行情 · 东方财富快讯 · 北京时间</span><button class="text" id="explain">数据与评分说明</button></footer>
+</main>
+<dialog id="dialog" aria-labelledby="heading"><div class="modalHead"><h2 id="heading"></h2><button class="close" data-close aria-label="关闭">×</button></div><div id="content"></div></dialog>
+<div id="toast" role="status" hidden></div>
+</body>
+</html>
