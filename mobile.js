@@ -3,9 +3,9 @@
  const status=$('mobileStatus');
  function sync(){
   const offline=!navigator.onLine;
-  const q=quoteState==='ok'?'行情 '+quoteTime.slice(11):quoteState==='wait'?'连接行情中':'行情未更新';
+  const q=quoteState==='ok'?'行情 '+shownDate.slice(4,6)+'-'+shownDate.slice(6)+' · 检查 '+quoteTime.slice(11):quoteState==='wait'?'连接行情中':'行情未更新';
   const n=newsState==='ok'?'快讯 '+lastNews.slice(11):newsState==='wait'?'连接快讯中':'快讯未更新';
-  status.textContent=offline?'网络已断开 · 恢复连接后自动检查':q+'　·　'+n;
+  status.textContent=replay()?'截图复盘 · 已暂停联网更新':offline?'网络已断开 · 恢复连接后自动检查':q+'　·　'+n;
   status.classList.toggle('warn',offline||quoteState==='error'||newsState==='error');
  }
  for(const name of ['radar-render','radar-status','radar-settings'])document.addEventListener(name,sync);

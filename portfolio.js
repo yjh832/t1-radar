@@ -7,6 +7,7 @@
  const key='disciplineLog';
  const label=d=>d?d.slice(4,6)+'-'+d.slice(6):'待确认';
  const outcome={promoted:'收盘二板',broken:'触板回落',miss:'未触板',unknown:'待核实'};
+ const displayName=p=>byCode[p.code]?.name||p.name||p.code;
  const rules=()=>{const p=read('boardRules',null);return firstBoard.valid(p)?p:firstBoard.initial};
  function scope(){
   const v=read('boardScope','main');
@@ -51,13 +52,18 @@
   const weight=i=>valid?100*values[i]/total:null;
   const picked=positions.filter(p=>cur.get(p.code)?.picked);
   const max=valid&&positions.length?values.indexOf(Math.max(...values)):-1;
-  const stats=data?`${label(data.base)} 首板 · ${data.checked} 检查${data.cachedDates?.length?' · 含缓存':''}`:'正在核对交易日…';
+  const stats=!positions.length?'等待录入持仓':data?`${label(data.base)} 首板 · ${data.checked} 检查${data.cachedDates?.length?' · 含缓存':''}`:'正在核对交易日…';
   const record=read(key,[]);
   const related=record.filter(r=>r.result!=='缺数据');
+  const recent=related.slice(0,10),earlier=related.slice(10,20);
+  const rate=rs=>rs.length?fixed(rs.filter(r=>r.result==='符合').length/rs.length*100,0)+'%':'—';
+  const failed=recent.filter(r=>r.result==='未符合'),missed=failed.filter(r=>r.stage==='open').length;
+  const track=!recent.length?'':`<p>最近 ${recent.length} 笔可核对交易的条件符合率 ${rate(recent)}${earlier.length?'，此前 '+earlier.length+' 笔为 '+rate(earlier):''}。按记录时的参数和录入顺序统计，不代表收益。</p>
+   <div class="rule">${!failed.length?'继续记录实际买入依据和退出条件，关注是否按计划执行。':missed>failed.length/2?'较多偏差发生在次日开盘。先核实实际开盘涨幅，再判断机会是否属于计划内。':'先核对昨日是否首板并通过初筛，未入选的交易另记持有理由，避免和一进二混记。'}</div>`;
   const cards=positions.map((p,i)=>{
    const d=diagnosis(p,cur,old);
    return `<article class="coach-card">
-    <div class="line"><button class="text" data-stock="${p.code}">${esc(p.name)} <small>${p.code}</small></button>
+    <div class="line"><button class="text" data-stock="${p.code}">${esc(displayName(p))} <small>${p.code}</small></button>
      <span class="${['初筛入选','开盘达标'].includes(d.state)?'category':'pill reject'}">${d.state}</span></div>
     <div class="coach-bar"><i style="width:${Math.min(100,weight(i)||0)}%"></i></div>
     <small>占总资产 ${valid?fixed(weight(i),1)+'%':'—'}　${d.why}</small>
@@ -69,19 +75,19 @@
    <div class="coach-summary">
     <div><small>持仓数量</small><b>${positions.length} 只</b></div>
     <div><small>最新初筛入选</small><b>${data?picked.length+' 只':'—'}</b></div>
-    <div><small>估算总仓位</small><b>${valid?fixed(100*sum(values)/total,1)+'%':'—'}</b></div>
+    <div><small>估算总仓位</small><b>${valid?fixed(100*sum(values)/total,2)+'%':'—'}</b></div>
    </div>
-   ${max>=0?`<div class="rule">最大持仓为 ${esc(positions[max].name)}，约占总资产 ${fixed(weight(max),1)}%。若该股单独下跌 5%，在其他价格不变时，总资产约减少 ${fixed(weight(max)*.05,2)}%。请先核对可用资金和你能承受的单笔损失。</div>`:''}
-   <p class="coach-info">当前按一进二页的条件核对。首板分 ≥ ${rules().minScore}，次日开盘 ${rules().low}% 至 ${rules().high}%。截图没有买入时间，当前匹配结果只用来安排观察，不能据此认定过去的买入是否合规。</p>
+   ${max>=0?`<div class="rule">最大持仓为 ${esc(displayName(positions[max]))}，约占总资产 ${fixed(weight(max),1)}%。若该股单独下跌 5%，在其他价格不变时，总资产约减少 ${fixed(weight(max)*.05,2)}%。请先核对可用资金和你能承受的单笔损失。</div>`:''}
+   <p class="coach-info">仓位按持仓最新市值和可用资金估算。当前按一进二页的条件核对。首板分 ≥ ${rules().minScore}，次日开盘 ${rules().low}% 至 ${rules().high}%。截图没有买入时间，当前匹配结果只用来安排观察，不能据此认定过去的买入是否合规。</p>
    <div class="coach-grid">${cards||empty('请先从相册上传持仓截图，或手动录入股票、股数与成本。')}</div>
    <div class="coach-title"><h2>交易复盘</h2><small>记录时按当下参数核对</small></div>
-   <div class="panel coach-history">${record.length?`<p>可核对 ${related.length} 笔 · 同时满足初筛和开盘条件 ${related.filter(x=>x.result==='符合').length} 笔 · 缺数据 ${record.length-related.length} 笔</p>`:'<p>在持仓卡片里记录实际买入日期和计划。只核对能找到对应交易日数据的记录。</p>'}
+   <div class="panel coach-history">${track}${record.length?`<p>可核对 ${related.length} 笔 · 同时满足初筛和开盘条件 ${related.filter(x=>x.result==='符合').length} 笔 · 缺数据 ${record.length-related.length} 笔</p>`:'<p>在持仓卡片里记录实际买入日期和计划。只核对能找到对应交易日数据的记录。</p>'}
     ${record.slice(0,15).map((r,i)=>`<div class="noteLine"><div class="line"><b>${esc(r.name)} · ${esc(r.date)}</b><span>${esc(r.result)}</span></div>${esc(r.why)}<p>${esc(r.note)}</p><button class="text" data-remove-log="${i}">移除此笔</button></div>`).join('')}
    </div>`;
  }
  function journal(code){
   const p=held(code);if(!p)return;
-  modal('记录买入 · '+p.name,`<form id="journalForm"><label>实际买入交易日<input name="date" type="date" required max="${now().slice(0,10)}"></label>
+  modal('记录买入 · '+displayName(p),`<form id="journalForm"><label>实际买入交易日<input name="date" type="date" required max="${now().slice(0,10)}"></label>
    <p class="hint">仅核对最新盘中或最近已收盘的一组交易日。更早的记录可用于备注，标为缺数据。不会推断成交时点。</p>
    <label>买入依据、仓位计划和失效条件<textarea name="note" maxlength="300" required rows="4"></textarea></label>
    <div class="action"><button type="button" data-close>取消</button><button class="accent">保存复盘</button></div></form>`);
@@ -96,7 +102,7 @@
    }else if(d&&!s&&d.rows.length&&/^(00|60|30|68)/.test(code)){
     result='未符合';why='前一日未进入所选范围的首板池。';
    }
-   const item={date,code,name:p.name,note:f.get('note'),result,why};
+   const item={date,code,name:displayName(p),stage:s?.picked?'open':'first',note:f.get('note'),result,why};
    if(save(key,[item,...read(key,[])])){closeDialog();render()}else toast('未保存，请检查浏览器存储');
   };
  }
@@ -110,6 +116,7 @@
  };
  async function update(){
   if(box.hidden||request||document.hidden||replay())return;
+  if(!account.positions.length){render();return}
   const controller=new AbortController();request=controller;
   const get=view=>query('boards?view='+view,{signal:controller.signal});
   try{
@@ -118,12 +125,12 @@
    error=false;data=d;
    if(review?.target!==d.base)review=null;
    render();
-   if(!review){
+   if(!review&&account.positions.length){
     const past=await get('review');
     if(!controller.signal.aborted&&past.target===d.base)review=past;
    }
   }catch{
-   if(!controller.signal.aborted){error=true;if(!data)review=null}
+   if(!controller.signal.aborted){error=true;data=null;review=null}
   }finally{if(request===controller){request=null;render()}}
  }
  function activate(){
@@ -141,6 +148,7 @@
  }
  window.addEventListener('hashchange',activate);
  window.addEventListener('online',update);
+ window.addEventListener('pageshow',e=>{if(e.persisted)update()});
  document.addEventListener('visibilitychange',update);
  document.addEventListener('radar-render',()=>{if(!replay())render()});
  document.addEventListener('radar-settings',activate);

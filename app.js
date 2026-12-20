@@ -355,7 +355,7 @@ function recalc(){
  makeFeed();
  const fresh=Object.values(prices).map(q=>q.stamp).sort().pop();
  shownDate=fresh?fresh.slice(0,8):'';
- const onlySnap=replay()||!fresh;
+ const onlySnap=false;
  const auction=period()==='竞价'&&!onlySnap&&shownDate===day();
  const data=stocks().map((s,i)=>{
   const code=s.code, fallback=ref[code]||[];
@@ -527,7 +527,7 @@ function renderAuction(){
  const rows=groups.flatMap(g=>g.links.map(l=>byCode[l.code]));
  const counts=items.slice(1).map(x=>`<span>${x} <strong>${rows.filter(s=>s.status===x).length}</strong></span>`).join('');
  $('phase').textContent=ranked[0]?.auction?'买一参考 · 待成交确认':
-  `${shownDate.slice(4,6)}-${shownDate.slice(6)} 开盘 · ${replay()||!quoteTime?'截图行情':'更新 '+quoteTime.slice(11)}`;
+  !shownDate?'等待行情':`${shownDate.slice(4,6)}-${shownDate.slice(6)} 开盘 · ${quoteState==='error'?'缓存 ':'更新 '}${quoteTime.slice(11)}`;
  const controls=[[0,picked?'全部关联':'推荐'],[3,'强关联'],[2,'中关联'],[1,'弱关联']];
  if(!picked)controls.push([-1,'风险观察']);
  $('relations').innerHTML=controls.map(([n,label])=>`<button class="a${n} ${strengthFilter===n?'active':''}" data-strength="${n}" aria-pressed="${strengthFilter===n}">${label}</button>`).join('')+
@@ -1119,7 +1119,7 @@ function editor(add=[],detected=null,base=account){
   e.preventDefault();
   const positions=[...$('records').children].map(r=>{
    const entry=Object.fromEntries([...r.querySelectorAll('input')].map(x=>[x.name,x.value.trim()]));
-   entry.shares=Number(entry.shares);entry.cost=Number(entry.cost);entry.name=entry.name||names[entry.code]||entry.code;return entry;
+   entry.shares=Number(entry.shares);entry.cost=Number(entry.cost);entry.name=entry.name||byCode[entry.code]?.name||names[entry.code]||entry.code;return entry;
   });
   const codes=positions.map(p=>p.code);
   if(new Set(codes).size!==codes.length){$('issue').textContent='代码重复，请合并同一只股票的持仓';return}
@@ -1176,14 +1176,14 @@ function readBrokerTable(lines){
   Object.entries(statement).every(([k,v])=>k==='time'||Number.isFinite(v))&&
   Math.abs(sum(rows.map(r=>r.ticket.value))-statement.market)<.011&&Math.abs(statement.market+cash-statement.assets)<.011;
  const merged=complete?rows:account.positions.filter(p=>!rows.some(r=>r.code===p.code)).concat(rows);
- return {rows:merged,cash:cash??account.cash,statement:complete?statement:null,
+ return {recognized:rows.length,rows:merged,cash:cash??account.cash,statement:complete?statement:null,
   text:items.filter(x=>x.y>=header.y&&x.y<end).map(x=>x.text).join(' '),
   hint:complete?`已核对 ${rows.length} 只持仓，市值 ${money(statement.market)} 元。保存将按本图更新持仓，请核对名称、代码和成本。`:
-  `识别到 ${rows.length} 只持仓，汇总未核对完整。已保留其余持仓，请手动核对后保存。`};
+  `识别到 ${rows.length} 只持仓，汇总未核对完整。已保留其余持仓，请核对可用资金并移除已清仓股票后保存。`};
 }
 function recognize(lines){
  const broker=readBrokerTable(lines);
- if(broker)return broker;
+ if(broker?.rows?.length&&broker.recognized)return broker;
  const ordered=lines.slice().sort((a,b)=>a.y-b.y||a.x-b.x), candidates=[];
  const full=ordered.map(o=>o.text).join('\n');
  const title=ordered.find(o=>/我的持仓|总资产/.test(o.text));
