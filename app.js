@@ -1,5 +1,11 @@
 'use strict';
 const $=id=>document.getElementById(id);
+// The dashboard remains readable if a mobile network drops the risk script.
+if(typeof riskCheck==='undefined'){
+ const unavailable=()=>({status:'unknown',reasons:[],hits:[],missing:['风险模块未载入，请刷新页面']});
+ window.riskCheck={ensure:()=>{},readRisk:unavailable,assess:()=>({risk:unavailable(),current:unavailable()}),
+  brief:r=>r.missing[0],tag:()=>'待核实',badge:()=>'待核实',markup:()=>'<p>风险模块未载入，暂停入选。请刷新页面。</p>'};
+}
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const fixed=(n,d=2)=>Number.isFinite(n)?n.toFixed(d):'--';
 const signed=n=>(n>0?'+':'')+fixed(n);
@@ -351,6 +357,35 @@ function matchesFor(code){
   return link?[{...link,event:e}]:[];
  }).sort((a,b)=>b.level-a.level||eventOrder(a.event,b.event));
 }
+function checkWatch(force=false){
+ if(replay()||document.hidden)return;
+ const eventsVisible=!['#holdings','#board'].includes(location.hash);
+ const opened=$('dialog').open&&$('stockRiskDetail')?.dataset.code;
+ const signals=eventsVisible?ranked.filter(s=>s.stars>0||s.technicalScore>=70):[];
+ riskCheck.ensure([...account.positions,byCode[opened],...signals],force);
+}
+function refreshRiskViews(force=false){
+ if(replay()||document.hidden)return;
+ checkWatch(force);
+ document.dispatchEvent(new CustomEvent('risk-updated',{detail:{force}}));
+}
+function gateSignals(data){
+ for(const s of data){
+  const risk=riskCheck.readRisk(s,{base:shownDate});
+  s.risk=risk;
+  const ok=!replay()&&risk.status==='pass'&&quoteState==='ok'&&s.stamp?.startsWith(shownDate);
+  s.allowed=!!ok;
+  s.status=ok?s.technicalStatus:risk.status==='block'?'风险剔除':'待核实';
+  s.score=ok?s.technicalScore:null;
+ }
+ const order={通过:0,观察:1,淘汰:2,待核实:3,风险剔除:4};
+ ranked=data.sort((a,b)=>order[a.status]-order[b.status]||b.score-a.score||a.i-b.i);
+}
+function riskMeter(s){
+ if(s.allowed)return meter(s.score);
+ const r=s.risk,block=r.status==='block';
+ return `<span class="risk-short rb-${block?'block':'unknown'}">${held(s.code)&&block?'持仓风险':s.status} · ${esc(r.status==='pass'?'行情待更新':riskCheck.brief(r))}</span>`;
+}
 function recalc(){
  makeFeed();
  const fresh=Object.values(prices).map(q=>q.stamp).sort().pop();
@@ -379,15 +414,14 @@ function recalc(){
   const linked=count[s.topic]||0;
   const ok=range&&s.stars>=2&&linked>=2&&s.ratio>=settings.ratio&&s.vol>0;
   const obs=Number.isFinite(s.gap)&&s.gap>=1&&s.gap<=7&&(s.stars>=2||linked>=2);
-  s.status=ok?'通过':obs?'观察':'淘汰';
-  s.score=Math.round(s.stars*8+(range?26:obs?15:0)+Math.min(16,linked*4)+
+  s.technicalStatus=ok?'通过':obs?'观察':'淘汰';
+  s.technicalScore=Math.round(s.stars*8+(range?26:obs?15:0)+Math.min(16,linked*4)+
    Math.min(16,Math.max(0,s.ratio||0)*4)+Math.min(10,Math.max(0,s.turn||0))+(s.change>0?8:0));
   s.linked=linked;
   s.why=!Number.isFinite(s.gap)?'缺少有效开盘数据，暂不参与筛选':
     [range?'高开在区间内':'高开未在区间内',linked>=2?'板块联动':'联动偏弱',s.ratio>=settings.ratio?'量比达标':s.ratio>0?'量比偏低':'量比待确认'].join('，');
  }
- const order={通过:0,观察:1,淘汰:2};
- ranked=data.sort((a,b)=>order[a.status]-order[b.status]||b.score-a.score||a.i-b.i);
+ gateSignals(data);
  byCode=Object.fromEntries(ranked.map(x=>[x.code,x]));
 }
 function showButtons(key,items){
@@ -426,6 +460,7 @@ function renderPositions(){
   <span class="line"><span><span class="muted">成本</span> ${fixed(p.cost,3)} · ${pnl}</span>${ink(s.change)}</span>
   <span class="line"><span>持仓 <b>${p.shares}</b> 股 · ${s.price?'':'截图'}市值 <b>${money(value)}</b></span>${t?`<small>可用 ${t.available} 股</small>`:''}</span>
   <span class="line">支撑 ${esc(p.support||'--')}　|　压力 ${esc(p.pressure||'--')}</span>
+  ${s.allowed||replay()?'':riskMeter(s)}
   <span class="line note">${esc(p.note||s.topic)}</span></button>`;
  }).join('')||empty('截图仅在本机识别，核对后保存。');
  if(!account.positions.length){$('assets').textContent='相册选图或手动录入 · 仅此浏览器保存';return}
@@ -488,6 +523,7 @@ function orderedLinks(e){
  return (e.links||[]).slice().sort((a,b)=>b.level-a.level||(byCode[b.code]?.score||0)-(byCode[a.code]?.score||0)||a.code.localeCompare(b.code));
 }
 function recommendation(s){
+ if(!s?.allowed||riskCheck.readRisk(s,{base:shownDate}).status!=='pass')return;
  return s.matches.find(m=>shownLevel(m.event)&&!m.event.risk&&m.level>=2&&(!selectedEvent||selectedEvent===eventKey(m.event)));
 }
 function eventGroups(){
@@ -534,7 +570,10 @@ function renderAuction(){
   (picked?'<button class="back" data-focus="">全部事件 ×</button>':'<button class="text why-link" data-explain>分级依据</button>');
  $('selected').hidden=!picked;
  $('selected').innerHTML=picked?`<button class="text" data-event="${esc(eventKey(picked))}">${stars(picked.stars,true)} ${esc(picked.title)}</button> ${trackingMarkup(picked)}${picked.risk?' <span class="risk">风险观察</span>':''}`:'';
- $('stats').innerHTML=`<span>${groups.length} 个事件 · <strong>${rows.length} 只</strong></span>${counts}<span>高开 ${settings.low}%–${settings.high}% <strong>${rows.filter(x=>x.gap!=null&&x.gap>=settings.low&&x.gap<=settings.high).length} 只</strong></span>`;
+ const withheld=ranked.filter(s=>s.stars&&!s.allowed);
+ const flagged=withheld.filter(s=>s.risk.status==='block').length;
+ const notice=!picked&&strengthFilter===0&&withheld.length?`<span>风险剔除 ${flagged} · 待核实 ${withheld.length-flagged}</span>`:'';
+ $('stats').innerHTML=`${notice}<span>${groups.length} 个事件 · <strong>${rows.length} 只</strong></span>${counts}<span>高开 ${settings.low}%–${settings.high}% <strong>${rows.filter(x=>x.gap!=null&&x.gap>=settings.low&&x.gap<=settings.high).length} 只</strong></span>`;
  $('auctions').innerHTML=groups.map(({e,links})=>{
   const key=esc(eventKey(e));
   const visible=links.filter(l=>filters.mode==='全部'||byCode[l.code].status===filters.mode);
@@ -552,12 +591,12 @@ function renderAuction(){
     <div class="association" title="${esc(l.reason)}">${esc(l.reason)}</div>
     <div class="line"><span class="big ${tone(s.gap)}">${pct(s.gap)}</span><small>${s.auction?'买一':'开盘'} ${fixed(s.auction?s.bid:s.open)}</small></div>
     <div class="pairs"><span>量比 <b>${fixed(s.ratio)}</b></span><span>换手 <b>${s.turn==null?'--':fixed(s.turn,1)+'%'}</b></span></div>
-    ${meter(s.score)}</article>`;
+    ${riskMeter(s)}</article>`;
    }).join('');
    return label+cards;
   }).join('');
   return heading+sections;
- }).join('')||empty(newsState==='wait'&&!replay()?'正在匹配事件和标的…':'暂无符合条件的标的。可切换事件等级、关联强度或竞价状态。');
+ }).join('')||empty(newsState==='wait'&&!replay()?'正在匹配事件和标的…':notice?'暂无通过核查的推荐。点开事件可查看关联股票和风险依据。':'暂无符合条件的标的。可切换事件等级、关联强度或竞价状态。');
 }
 function meter(score){return `<div class="meter ${score>=70?'hot':''}"><i style="--w:${score}%"></i><span>${score}</span></div>`}
 function renderPool(){
@@ -565,7 +604,7 @@ function renderPool(){
  const mode=filters.watchMode,word=$('search').value.trim().toLowerCase();
  const list=ranked.map(s=>({s,match:mode==='事件推荐'?recommendation(s):s.best})).filter(({s,match})=>{
   const search=(s.code+s.name+s.topic+s.role+s.matches.map(m=>m.event.title).join(' ')).toLowerCase().includes(word);
-  return search&&(mode==='事件推荐'&&match||mode==='全部'||mode==='持仓'&&held(s.code)||mode==='竞价通过'&&s.status==='通过'||mode==='强关注'&&s.score>=70);
+  return search&&(mode==='事件推荐'&&match||mode==='全部'||mode==='持仓'&&held(s.code)||mode==='竞价通过'&&s.status==='通过'||mode==='强关注'&&s.allowed&&s.score>=70);
  });
  list.sort((a,b)=>mode==='事件推荐'?eventOrder(a.match.event,b.match.event)||b.match.level-a.match.level||b.s.score-a.s.score:b.s.score-a.s.score);
  $('poolCount').textContent=`${list.length} 只 · ${mode==='事件推荐'?'强 / 中关联':'观察评分'}`;
@@ -573,7 +612,7 @@ function renderPool(){
  <div class="row"><span class="rank ${i>=3?'dim':''}">${i+1}</span>${nameCell(s)}<span class="price end ${tone(s.change)}">${fixed(s.price)}</span></div>
  <div class="row">${match?linkBadge(match.level):category(s.role)} ${match?stars(match.event.stars,true):''} ${held(s.code)?'<span class="pill">持仓</span>':''}<span class="end">${ink(s.change)}</span></div>
  ${match?`<div class="why" title="${esc(match.reason)}">${esc(match.event.title)}</div>`:''}
- <div class="pairs"><span>${esc(s.topic.split(' / ')[0])}</span><span>开盘 ${pct(s.gap)} · 量比 ${fixed(s.ratio)}</span></div>${meter(s.score)}</article>`).join('')||empty('暂无匹配。可切到「全部」搜索完整关注池。');
+ <div class="pairs"><span>${esc(s.topic.split(' / ')[0])}</span><span>开盘 ${pct(s.gap)} · 量比 ${fixed(s.ratio)}</span></div>${riskMeter(s)}</article>`).join('')||empty('暂无匹配。可切到「全部」搜索完整关注池。');
 }
 function renderAlerts(){
  $('clear').hidden=!logs.length;
@@ -725,7 +764,7 @@ function draw(){
   const node=[...pane.querySelectorAll('[data-story],[data-stock]')].find(n=>n.getBoundingClientRect().bottom>edge);
   return {id,offset,key:node?.dataset.story||node?.dataset.stock,y:node?.getBoundingClientRect().top-edge};
  });
- recalc();clock();renderPositions();renderEvents();renderNews();renderAuction();renderPool();renderAlerts();
+ recalc();checkWatch();clock();renderPositions();renderEvents();renderNews();renderAuction();renderPool();renderAlerts();
  for(const {id,offset,key,y} of snapshots){
   const pane=$(id);
   const anchor=key&&[...pane.querySelectorAll('[data-story],[data-stock]')].find(n=>(n.dataset.story||n.dataset.stock)===key);
@@ -840,7 +879,7 @@ function explain(){
  <p><b>★ 一般</b>　常规市场数据、机构观点及其他动态。同级按发布时间倒序。手动录入的事件使用你选择的星级。</p>
  <p>强关联需要报道中的公司名称与具体行为对应，例如签约、中标或投资。中关联表示事件涉及的业务环节与本地行业标签匹配。仅提到名称、同属宽泛题材或资讯源标注代码时列为弱关联。自动匹配可能遗漏或误判，请核对原文。</p>
  <p><b>三日跟踪</b>　重大事件及关联股从发布时刻起保留 72 小时，按北京时间计算，包含周末。手动新增的重大事件按录入时刻起算。事件离开最新 80 条快讯后仍可查看，到期自动退出，独立持仓与其他事件的关联不受影响。跟踪记录保存在当前浏览器。</p>
- <p>默认推荐只显示保留期内的强、中关联，风险关键词命中的事件单列。每只股票优先归入关联最强的事件，强度相同时比较事件等级、时间。同一事件先按关联强度，再按盘面观察评分排列。点开单个事件可看全部关联。事件重要性和关联强度均不代表股价方向。</p>
+ <p>推荐、竞价通过与强关注均需先完成一进二页面所列的公告和基本面筛查。资料不全时暂不推荐。默认推荐只显示保留期内的强、中关联，风险关键词命中的事件单列。每只股票优先归入关联最强的事件，强度相同时比较事件等级、时间。同一事件先按关联强度，再按盘面观察评分排列。点开单个事件可看全部关联。事件重要性和关联强度均不代表股价方向。</p>
  <p>候选股票来自本地关注池、持仓、手动记录和快讯关联的 A 股代码，常规池上限 100 只，三日跟踪标的额外保留。仅有题材联系不等于参与具体项目。</p>
  <h3>竞价观察</h3><p>北京时间工作日 09:15–09:25 使用买一价作参考，其余时段使用行情源的开盘价，均相对昨收计算。交易时段按工作日估算，以行情日期为准。量比和换手取当时的行情快照，无法反推历史竞价金额。</p>
  <p>默认通过条件为高开 ${settings.low}%–${settings.high}%、量比 ≥ ${settings.ratio}、至少两只同题材股票高开 2% 及以上、关联事件 ≥ 2 星，且有成交。高开 1%–7% 并有事件或板块联动的其余股票列入观察。</p>
@@ -1050,12 +1089,22 @@ function mountDaily(root,stock,offline,through){
  else fetchDaily();
 }
 
+function updateStockRisk(){
+ const box=$('stockRiskDetail');
+ if(!box||!$('dialog').open)return;
+ const s=byCode[box.dataset.code];
+ if(!s){box.textContent='该股已移出当前列表，请重新核对。';$('stockVerdict').textContent='待核实';return}
+ $('stockVerdict').textContent=s.allowed?s.score+' · '+s.status:s.status;
+ const html=riskCheck.markup(s.risk);
+ if(box.lastView!==html){box.innerHTML=html;box.lastView=html}
+}
 function detailStock(s,via=''){
  if(!s)return;
  const p=held(s.code),snap=replay();
  const matched=events.filter(e=>e.codes.includes(s.code)).sort((a,b)=>Number(eventKey(b)===via)-Number(eventKey(a)===via));
  modal(s.name+'  '+s.code,`<div class="line"><div class="row"><span class="big ${tone(s.change)}">${fixed(s.price)}</span>${ink(s.change)} ${category(s.topic)}</div><small>${snap?'截图参考':dt(s.stamp)}</small></div>
- <div class="factset">${[['今开',fixed(s.open)],['昨收',fixed(s.prev)],['开盘涨幅',ink(s.gap)],['量比',fixed(s.ratio)],['换手率',s.turn!=null?fixed(s.turn)+'%':'--'],['观察评分',s.score+' · '+s.status]].map(x=>metric(...x)).join('')}</div>
+ <div class="factset">${[['今开',fixed(s.open)],['昨收',fixed(s.prev)],['开盘涨幅',ink(s.gap)],['量比',fixed(s.ratio)],['换手率',s.turn!=null?fixed(s.turn)+'%':'--'],['观察评分','<span id="stockVerdict"></span>']].map(x=>metric(...x)).join('')}</div>
+ <div id="stockRiskDetail" data-code="${s.code}"></div>
  <div class="rule">${s.why}。${s.stars?`计分事件 ${s.stars} 星`:'暂无可计分事件'}，板块内 ${s.linked} 只高开 2% 以上。</div>
  <section id="trend" aria-label="日 K 线"></section>
  ${p?`<h3>持仓 ${p.shares} 股 · 成本 ${fixed(p.cost,3)}</h3>${p.ticket?`<div class="hint">券商截图 ${esc(account.statement?.time)} · 可用 ${p.ticket.available} 股 · 现价 ${fixed(p.ticket.price,3)} · 市值 ${money(p.ticket.value)}<br>券商盈亏 ${returnText(p.ticket)} · 账户可取 ${money(account.statement.withdrawable)} 元</div>`:''}<p>支撑 ${esc(p.support||'--')}　压力 ${esc(p.pressure||'--')}</p><p class="muted">${esc(p.note)}</p>`:''}
@@ -1066,6 +1115,7 @@ function detailStock(s,via=''){
  <div class="action"><button data-close>关闭</button><button class="accent" id="stockEdit">${p?'编辑持仓':'添加到持仓'}</button></div>`,true);
  $('stockEdit').onclick=()=>editor(p?[]:[{code:s.code,name:s.name,cost:s.price||'',shares:''}]);
  for(const button of $('content').querySelectorAll('[data-related]'))button.onclick=()=>detailEvent(matched[Number(button.dataset.related)]);
+ riskCheck.ensure([s]);updateStockRisk();
  mountDaily($('trend'),s,snap);
 }
 function options(){
@@ -1277,5 +1327,17 @@ $('dialog').addEventListener('click',e=>{
   if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeDialog();
  }
 });
+document.addEventListener('risk-updated',()=>{
+ if(replay())return;
+ gateSignals(ranked);renderPositions();updateStockRisk();
+ if(!['#board','#holdings'].includes(location.hash)){renderAuction();renderPool()}
+});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshRiskViews(true)});
+window.addEventListener('pageshow',e=>{if(e.persisted)refreshRiskViews(true)});
+window.addEventListener('online',()=>refreshRiskViews(true));
+window.addEventListener('offline',()=>refreshRiskViews());
+window.addEventListener('hashchange',()=>refreshRiskViews());
+$('refresh').addEventListener('click',()=>refreshRiskViews(true));
+setInterval(()=>refreshRiskViews(),30000);
 setInterval(()=>{clock();checkDeadline()},1000);
 start();
