@@ -124,9 +124,9 @@ const dailyAnalysis=(()=>{
   const highPrice=high(bars),range=highPrice-low(bars)||1;
   const y=n=>5+47*(highPrice-n)/range;
   return `<svg class="shape-thumb" viewBox="0 0 94 58" role="img" aria-label="截至所选日期最近 ${bars.length} 根日 K，高亮当前组合">
-   <rect x="${94-count*13-1}" y="1" rx="4" width="${count*13}" height="56" fill="#69dffc17"/>
+   <rect x="${94-count*13-1}" y="1" rx="4" width="${count*13}" height="56" fill="#cb8e4429"/>
    ${bars.map((b,i)=>{
-    const x=94-(bars.length-i)*13+5,col=up(b)?'#ff7788':down(b)?'#44dfa5':'#bbd6ef';
+    const x=94-(bars.length-i)*13+5,col=up(b)?'#b6352e':down(b)?'#237656':'#927663';
     return `<g opacity="${i<bars.length-count ? .62 : 1}" stroke="${col}" fill="${col}"><path d="M${x} ${y(b.h)}V${y(b.l)}"/><rect x="${x-3}" y="${y(top(b))}" width="6" height="${Math.max(.6,size(b)*47/range)}"/></g>`
    }).join('')}</svg>`;
  }

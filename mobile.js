@@ -13,10 +13,10 @@
  sync();
  const jump=document.createElement('div');
  jump.className='phone-jump';
- const targets=[['事件','.events'],['关联股','.auction'],['快讯','.flash'],['关注池','.lower'],['异动','#alerts']];
+ const targets=[['事件','.events'],['关联股','.auction'],['快讯','.flash'],['关注池','.lower>.panel:first-child'],['异动','.lower>.panel:last-child']];
  for(const [label,selector] of targets){
   const b=document.createElement('button');b.textContent=label;
-  b.onclick=()=>document.querySelector(selector).scrollIntoView({behavior:'smooth',block:'start'});
+  b.dataset.section=selector;
   jump.append(b);
  }
  document.querySelector('.trio').before(jump);

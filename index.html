@@ -3,70 +3,79 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0c1020">
+<meta name="theme-color" content="#fbf2e8">
 <meta name="referrer" content="no-referrer">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="T-1 雷达">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://proxy.finance.qq.com https://push2his.eastmoney.com https://np-anotice-stock.eastmoney.com https://datacenter-web.eastmoney.com https://qt.gtimg.cn https://web.ifzq.gtimg.cn https://np-listapi.eastmoney.com https://push2ex.eastmoney.com; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>T-1 事件雷达</title>
-<link rel="icon" href="icon.svg">
-<link rel="stylesheet" href="style.css?v=4">
-<link rel="stylesheet" href="board.css?v=4">
-<link rel="stylesheet" href="mobile.css?v=4">
+<link rel="icon" href="icon.svg?v=8">
+<link rel="stylesheet" href="style.css?v=8">
+<link rel="stylesheet" href="board.css?v=8">
+<link rel="stylesheet" href="mobile.css?v=8">
 <script src="market.js?v=5" defer></script>
 <script src="recognition.js?v=4" defer></script>
-<link rel="stylesheet" href="launch.css?v=6">
+<link rel="stylesheet" href="launch.css?v=8">
 <script src="seed.js?v=4"  defer></script>
 <script src="risk.js?v=4" defer></script>
-<script src="intraday.js?v=6" defer></script>
-<script src="daily-analysis.js?v=6" defer></script>
-<script src="app.js?v=7" defer></script>
+<script src="intraday.js?v=8" defer></script>
+<script src="daily-analysis.js?v=8" defer></script>
+<script src="app.js?v=8" defer></script>
 <script src="board.js?v=7" defer></script>
 <script src="launch.js?v=7" defer></script>
 <script src="portfolio.js?v=7" defer></script>
-<script src="mobile.js?v=4" defer></script>
-<link rel="stylesheet" href="plan.css?v=7">
+<script src="mobile.js?v=8" defer></script>
+<link rel="stylesheet" href="plan.css?v=8">
+<link rel="stylesheet" href="theme.css?v=8">
 <script src="plan.js?v=7" defer></script>
+<script src="interface.js?v=8" defer></script>
 </head>
 <body>
 <header>
-  <div class="brand"><div class="logo">T1</div><div><h1>T-1 事件雷达</h1><div class="muted">事件分级 · 三日跟踪 · 首板筛选 · 实时推送</div></div></div>
+  <a href="#" aria-label="返回 T-1 事件雷达" class="brand">
+    <img class="logo" src="icon.svg?v=8" width="46" height="46" alt="">
+    <div><h1>T-1 事件雷达</h1><span class="brand-caption">事件追踪　·　首板筛选</span></div>
+  </a>
   <nav class="model-nav" aria-label="选股模型">
     <a id="radarLink" href="#" aria-current="page">事件雷达</a>
     <a id="boardLink" href="#board">一进二战法</a>
     <a id="planLink" href="#plan">次日计划</a>
     <a id="holdLink" href="#holdings">持仓优化</a>
   </nav>
-  <div class="controls"><span id="light"></span><b id="session">休市</b><time id="clock"></time>
-    <button class="accent" id="push">开启推送</button><button id="refresh">刷新</button><button id="settings">设置</button>
+  <div class="controls"><time id="clock"></time><span class="session-wrap"><span id="light"></span><b id="session">休市</b></span>
+    <button class="accent" id="push">开启推送</button><button id="refresh" aria-label="刷新" title="刷新"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 5v5h-5M4 19v-5h5M4.6 9A8 8 0 0 1 20 10m-.6 5A8 8 0 0 1 4 14"/></svg><span id="refreshText">刷新</span></button><button id="settings" aria-label="设置" title="设置"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 7h5m6 0h5M4 17h9m6 0h1"/><circle cx="12" cy="7" r="2.5"/><circle cx="16" cy="17" r="2.5"/></svg>设置</button>
   </div>
 </header>
 <main>
   <div id="eventDashboard">
+  <section id="indexTape" aria-label="A 股主要指数">
+    <div class="tape-head"><div><svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 15 8 10 12 14 21 5M15 5h6v6M3 20h18"/></svg><h2>大盘速览</h2><small>MARKET</small></div><span id="indexStamp">正在读取行情</span></div>
+    <div id="indexList"></div>
+  </section>
   <div id="mobileStatus" role="status"></div>
-  <div class="notice"><b>提示</b><span>选股按事件分组，同一事件内先看关联强度，再看竞价表现。强关联仅表示联系紧密，不代表利好。</span><button class="text" id="source">正在连接行情</button></div>
+  <div class="notice"><b>选股依据</b><span>同一事件内先看关联强度，再看竞价表现。强关联仅表示联系紧密，不代表利好。</span><button class="text" id="source">正在连接行情</button></div>
   <section id="myPositions" aria-label="我的持仓">
-    <div class="toolbar holdings"><h2>我的持仓</h2><span id="assets"></span><div class="tools"><button class="accent" id="upload">上传持仓截图</button><button id="edit">编辑</button></div></div>
+    <div class="toolbar holdings"><h2 class="portfolio-title">我的持仓</h2><span id="assets"></span><div class="tools"><button class="accent" id="upload">上传持仓截图</button><button id="edit">编辑</button></div></div>
     <input type="file" id="picture" accept="image/*" hidden>
     <div id="ocrProgress" role="status" hidden></div>
     <div class="positions"  id="positions"></div>
   </section>
   <div class="trio">
-    <section class="panel events"><div class="toolbar"><h2>T-1 事件</h2><span id="eventSync">正在检查事件…</span><button class="text end" id="gradeHelp" data-explain>分级说明</button><button class="text" data-new>＋ 新增</button></div><div id="eventMode" class="filters" role="group" aria-label="事件重要等级"></div><div id="historyInfo" hidden></div><div class="stream" id="events"></div></section>
-    <section class="panel auction"><div class="toolbar"><h2>事件选股</h2><span id="phase"></span><div class="tools filters" id="mode"></div></div>
+    <section class="panel events"><div class="toolbar"><h2 class="numbered" data-index="01">T-1 事件</h2><span id="eventSync">正在检查事件…</span><button class="text end" id="gradeHelp" data-explain>分级说明</button><button class="text" data-new>＋ 新增</button></div><div id="eventMode" class="filters" role="group" aria-label="事件重要等级"></div><div id="historyInfo" hidden></div><div class="stream" id="events"></div></section>
+    <section class="panel auction"><div class="toolbar"><h2 class="numbered" data-index="02">事件选股</h2><span id="phase"></span><div class="tools filters" id="mode"></div></div>
       <div class="filters" id="relations" role="group" aria-label="事件关联强度"></div><div id="selected" hidden></div><div id="stats"></div><div id="auctions" class="stream"></div></section>
-    <section class="panel flash"><div class="toolbar"><h2>7×24 快讯</h2><span id="ticker">自动分级 · 15 秒检查</span></div><div class="stream" id="feed"></div></section>
+    <section class="panel flash"><div class="toolbar"><h2 class="numbered" data-index="03">7×24 快讯</h2><span id="ticker">自动分级 · 15 秒检查</span></div><div class="stream" id="feed"></div></section>
   </div>
   <div class="lower">
-    <section class="panel"><div class="toolbar"><h2>标的关注池</h2><span id="poolCount"></span><div class="tools filters" id="watchMode"></div></div>
+    <section class="panel"><div class="toolbar"><h2 class="numbered" data-index="04">标的关注池</h2><span id="poolCount"></span><div class="tools filters" id="watchMode"></div></div>
     <input id="search" type="search" placeholder="搜索股票代码、名称、题材或事件" aria-label="搜索标的">
     <div id="pool" class="grid"></div></section>
-    <section class="panel"><div class="toolbar"><h2>实时异动 / 推送</h2><div class="tools"><button id="clear" hidden>清空</button></div></div><div id="alerts"></div></section>
+    <section class="panel"><div class="toolbar"><h2 class="numbered" data-index="05">实时异动 / 推送</h2><div class="tools"><button id="clear" hidden>清空</button></div></div><div id="alerts"></div></section>
   </div>
   </div>
   <section id="board" hidden aria-label="一进二战法">
     <div class="board-top">
-      <div class="board-title"><h2>一进二选股</h2><span id="boardDate"></span></div>
+      <div class="board-title"><h2 class="folio" data-caption="FIRST BOARD">一进二选股</h2><span id="boardDate"></span></div>
       <div class="board-switch" role="group" aria-label="交易阶段">
         <a href="#launch" class="scan-link">首板低位发掘</a>
         <button data-view="next" aria-pressed="true">最新候选</button>
@@ -95,7 +104,7 @@
   </section>
   <section id="launch" hidden aria-label="首板低位发掘">
     <div class="launch-head">
-      <div class="board-title"><h2>首板低位发掘</h2><span id="launchDate"></span></div>
+      <div class="board-title"><h2 class="folio" data-caption="EARLY SIGNALS">首板低位发掘</h2><span id="launchDate"></span></div>
       <div class="board-switch" role="group" aria-label="交易阶段">
         <a class="scan-link" href="#launch" aria-current="page">首板低位发掘</a>
         <a class="scan-link" href="#board">最新候选</a>
@@ -121,7 +130,7 @@
     <p class="launch-fine">未触板的股票可能回落，封板也不保证成交。财报亏损只提示，立案等重大风险剔除。</p>
   </section>
   <section id="plan" hidden aria-label="次日交易计划">
-    <div class="trade-head"><h2>次日交易计划</h2><button class="accent" id="planSettings">竞价规则</button></div>
+    <div class="trade-head"><h2 class="folio" data-caption="TRADING PLAN">次日交易计划</h2><button class="accent" id="planSettings">竞价规则</button></div>
     <div id="planDate"></div><div id="planRules"></div>
     <div id="planStatus" role="status">正在汇总收盘名单…</div>
     <div id="planBody" hidden>

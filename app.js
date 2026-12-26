@@ -118,7 +118,7 @@ function historyStatus(){
  status.textContent=storageIssue?'浏览器存储不足，本次记录仅保留在此页面':
   historyState==='pending'?'正在补查近 72 小时的重大事件…':
   historyState==='partial'?`已跟踪 ${n} 条 · 早期快讯未取全，稍后重试`:
-  `近 72 小时 · ${n} 条重大事件 · 关联股同步保留`;
+  `近 72 小时 · ${n} 条重大事件 · 同步跟踪关联股`;
  status.classList.toggle('warn',storageIssue||historyState==='partial');
 }
 async function fillHistory(force=false){
@@ -463,7 +463,7 @@ function renderPositions(){
   ${replay()?'':s.allowed?riskCheck.note(s.risk):riskMeter(s)}
   <span class="line note">${esc(p.note||s.topic)}</span></button>`;
  }).join('')||empty('截图仅在本机识别，核对后保存。');
- if(!account.positions.length){$('assets').textContent='相册选图或手动录入 · 仅此浏览器保存';return}
+ if(!account.positions.length){$('assets').textContent='截图识别或手动录入，仅保存在本机';return}
  if(a){
   const pnl=account.positions.reduce((c,p)=>c+Math.round(p.ticket.pnl*100),0)/100;
   const marked=valid&&Math.round(total*100)!==Math.round(a.market*100);
@@ -554,7 +554,7 @@ function selectEvent(key){
  if($('dialog').open)closeDialog();
  renderEvents();renderAuction();renderPool();
  $('auctions').scrollTop=0;
- if(key&&window.innerWidth<=820)document.querySelector('.auction').scrollIntoView({behavior:'smooth',block:'start'});
+ if(key&&window.innerWidth<=820)document.querySelector('.auction').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'start'});
 }
 function renderAuction(){
  const items=['全部','通过','观察','淘汰'];
@@ -753,7 +753,7 @@ async function showTracking(e){
 }
 
 function clock(){
- $('clock').textContent=now()+' (北京)';
+ $('clock').textContent=now().slice(11)+' 北京时间';
  $('session').textContent=replay()?'复盘':period();
 }
 function draw(){
@@ -826,12 +826,12 @@ async function refresh(part='all',manual=false){
  if(part==='quotes')return loadQuotes();
  if(busy)return;
  const seq=epoch;busy=true;
- $('refresh').disabled=true;$('refresh').textContent='更新中';
+ $('refresh').disabled=true;$('refreshText').textContent='更新中';
  try{
   await Promise.all([loadQuotes(),loadNews()]);
   if(manual&&seq===epoch)toast(quoteState==='error'?'行情暂未更新，已保留可用数据':newsState==='error'?'行情已更新，快讯暂未连接':'已检查事件、快讯和行情');
  }finally{
-  if(seq===epoch){busy=false;$('refresh').disabled=false;$('refresh').textContent='刷新'}
+  if(seq===epoch){busy=false;$('refresh').disabled=false;$('refreshText').textContent='刷新'}
  }
 }
 function start(){
@@ -839,7 +839,7 @@ function start(){
  document.dispatchEvent(new Event('radar-settings'));
  if(replay()&&historyRun){historyRun.abort();historyRun=null;lastAttempt=0;historyState=''}
  clearInterval(intervalNews);clearInterval(intervalMarket);
- $('refresh').disabled=false;$('refresh').textContent='刷新';draw();
+ $('refresh').disabled=false;$('refreshText').textContent='刷新';draw();
  if(!replay()){
   refresh();fillHistory();
   intervalNews=setInterval(()=>{
@@ -919,7 +919,7 @@ function newEvent(){
 }
 // Keep the extra history before the visible window for moving-average warm-up.
 const ranges=[60,120,250];
-const averages=[[5,'#ffd173'],[10,'#69cfff'],[20,'#caa0ff'],[60,'#ff9a59'],[120,'#78e6dc'],[250,'#fa95c8']];
+const averages=[[5,'#ac6405'],[10,'#296aa0'],[20,'#8651a4'],[60,'#a43429'],[120,'#197566'],[250,'#ae4075']];
 let chartRange=read('klineRange',120);
 if(!ranges.includes(chartRange))chartRange=120;
 let stopChart=()=>{};
@@ -1091,7 +1091,7 @@ function mountDaily(root,stock,offline,through,extra={}){
    const x=px(i),open=py(b.o),close=py(b.c);
    const y=Math.min(open,close),height=Math.abs(open-close);
    const volH=b.v?Math.max(1,b.v/maxVolume*(volumeBottom-volumeTop)):0;
-   const color=b.c>b.o?'#ff4c67':b.c<b.o?'#19d69b':'#9aaecd';
+   const color=b.c>b.o?'#c5352e':b.c<b.o?'#217f60':'#8a7064';
    return `<g class="k-bar" data-date="${b.date}" fill="${color}">
     <path stroke="${color}" stroke-width="${Math.min(1,bw)}" d="M${x} ${py(b.h)}V${py(b.l)}"/>
     <rect x="${x-bw/2}" y="${height<1?(close+open-1)/2:y}" width="${bw}" height="${Math.max(1,height)}"/>
@@ -1104,7 +1104,7 @@ function mountDaily(root,stock,offline,through,extra={}){
   panel.innerHTML=`<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true">
    ${axis.join('')}<path class="k-guide" d="M${x0} ${volumeBottom}H${x1}"/>
    <text x="${w-2}" y="${volumeTop+10}" text-anchor="end">成交量</text>
-   <rect class="k-pinned" y="${topY}" height="${volumeBottom-topY}" width="${Math.max(4,step)}" fill="#83dfff" opacity=".15"/>
+   <rect class="k-pinned" y="${topY}" height="${volumeBottom-topY}" width="${Math.max(4,step)}" fill="#aa4931" opacity=".15"/>
    ${candlesticks.join('')}${lines.join('')}
    <path class="k-cross"/><g class="k-mark"><rect width="${w-x1-1}" height="17" rx="3"/><text x="${(w-x1-1)/2}" y="12" text-anchor="middle"></text></g>
   </svg>`;

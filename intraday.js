@@ -146,22 +146,22 @@ const intraday=(()=>{
     return commands;
    };
    const rows=[1,.5,0,-.5,-1].map(f=>{
-    const value=prev+f*extent,y=Y(value),color=f>0?'#ff8597':f<0?'#50d5aa':'#b4cae6';
-    return `<path d="M${x0} ${y}H${x1}" stroke="${f?'#273853':'#8397af'}" ${f?'':'stroke-dasharray="4 3"'}/>
+    const value=prev+f*extent,y=Y(value),color=f>0?'#b82d26':f<0?'#136745':'#76564a';
+    return `<path d="M${x0} ${y}H${x1}" stroke="${f?'#ebdcd1':'#a38470'}" ${f?'':'stroke-dasharray="4 3"'}/>
      <text x="${x0-4}" y="${y+3}" fill="${color}" text-anchor="end">${fixed(value)}</text>
      <text x="${x1+3}" y="${y+3}" fill="${color}">${f?pct(f*extent/prev*100):'昨收'}</text>`;
    }).join('');
    const columns=['09:30','10:30','11:30/13:00','14:00','15:00'].map((s,i)=>{
     const x=X(i*60);
-    return `<path d="M${x} ${y0}V${v1}" stroke="#263651"/><text x="${x}" y="${H-5}" text-anchor="middle" fill="#99b0ce">${s}</text>`;
+    return `<path d="M${x} ${y0}V${v1}" stroke="#ebe0d5"/><text x="${x}" y="${H-5}" text-anchor="middle" fill="#75574b">${s}</text>`;
    }).join('');
-   const volume=points.map((v,i)=>v.vol?`<path d="M${X(v.index)} ${v1}v-${Math.max(1,v.vol/maxVol*(v1-v0))}" stroke="${v.price>=(points[i-1]?.price??prev)?'#f96074':'#25bf91'}" stroke-width="${Math.max(.7,(x1-x0)/295)}"/>`:'').join('');
+   const volume=points.map((v,i)=>v.vol?`<path d="M${X(v.index)} ${v1}v-${Math.max(1,v.vol/maxVol*(v1-v0))}" stroke="${v.price>=(points[i-1]?.price??prev)?'#c74a40':'#24815c'}" stroke-width="${Math.max(.7,(x1-x0)/295)}"/>`:'').join('');
    view.innerHTML=`<svg viewBox="0 0 ${W} ${H}" width="100%" height="100%" aria-hidden="true">
-    ${columns}${rows}<path d="M${x0} ${v0-3}H${x1}" stroke="#32445d"/>
-    <text x="${x0-3}" y="${v0+7}" fill="#91aaca" text-anchor="end">量</text>${volume}
-    <path class="minute-price" d="${line('price')}" fill="none" stroke="#7cdfff" stroke-width="1.7" stroke-linejoin="round"/>
-    <path class="minute-mean" d="${line('avg')}" fill="none" stroke="#f4b954" stroke-width="1.4"/>
-    <path class="minute-cross" stroke="#c7dafa" stroke-dasharray="3 4" opacity=".7" fill="none"/><circle fill="#80e2ff" stroke="#0d1628" r="3.6"/></svg>`;
+    ${columns}${rows}<path d="M${x0} ${v0-3}H${x1}" stroke="#dfcabb"/>
+    <text x="${x0-3}" y="${v0+7}" fill="#795f51" text-anchor="end">量</text>${volume}
+    <path class="minute-price" d="${line('price')}" fill="none" stroke="#225b87" stroke-width="1.7" stroke-linejoin="round"/>
+    <path class="minute-mean" d="${line('avg')}" fill="none" stroke="#bc720e" stroke-width="1.4"/>
+    <path class="minute-cross" stroke="#896452" stroke-dasharray="3 4" opacity=".7" fill="none"/><circle fill="#215d85" stroke="#fffdf7" r="3.6"/></svg>`;
    const cross=view.querySelector('.minute-cross'),circle=view.querySelector('circle');
    view.setAttribute('aria-valuemax',String(points.length));
    function inspect(i){
