@@ -26,8 +26,8 @@ const lowScan=(()=>{
   if(cache.size>460)cache.delete(cache.keys().next().value);
   cache.set(id,value);return value;
  }
- async function pool(day,kind,anchor,signal,retry=0){
-  const id=[anchor,kind,day].join(':');
+ async function pool(day,kind,anchor,signal,retry=0,ladder=false){
+  const id=[anchor,kind,day,ladder].join(':');
   if(day!==anchor&&cache.has(id))return cache.get(id);
   const sort=retry===1?'zdp%3Aasc':retry===2?'amount%3Adesc':kind==='QS'?'zdp%3Adesc':'fbt%3Aasc';
   const url=`https://push2ex.eastmoney.com/getTopic${kind}Pool?ut=7eea3edcaed734bea9cbfc24409ed989&dpt=wz.ztzt&Pageindex=0&pagesize=1000&sort=${sort}&date=${day}`;
@@ -38,7 +38,7 @@ const lowScan=(()=>{
    if(!eligible(x.c,x.n))continue;
    if(kind==='ZT'&&!(Number.isInteger(x.lbc)&&x.lbc>0))throw Error('连板数缺失');
    const sector=String(x.hybk||'').trim();
-   if(!sector||sector==='-')continue;
+   if(!ladder&&(!sector||sector==='-'))continue;
    const first=String(x.fbt||'').padStart(6,'0');
    items.push({code:x.c,name:x.n,sector,kind,board:x.lbc,limitPrice:kind==='ZT'?x.p/1000:null,first:/^\d{6}$/.test(first)&&first>='092500'&&first<='150000'?first:'',breaks:x.zbc});
   }
@@ -261,7 +261,7 @@ const lowScan=(()=>{
   return {date,state,mode,inspected,days:days.slice(0,5),lines,scope,rows:rows.filter(Boolean),seen:universe.length,partial:extra.filter(x=>!x).length,
    invalid:invalid+rows.filter(x=>x==null).length,checked:now(),time:tick(),locked,repeat};
  }
- return {defaults,fields,valid,scan,reasons,iso,phase,history,themes,classify,validQuote,setupFor};
+ return {pool,mapLimited,defaults,fields,valid,scan,reasons,iso,phase,history,themes,classify,validQuote,setupFor};
 })();
 
 (()=>{
@@ -307,7 +307,7 @@ const lowScan=(()=>{
    <p>位置 =（昨收 − 区间最低价）÷（区间最高价 − 区间最低价）。计算使用截至上个交易日的 60 及 120 根有效日线。20 日涨幅同样截至昨收。今日量比取腾讯行情，10 日均线含最新价。低位不等于低估。</p>
    <h3>区分未触板、封板和炸板</h3>
    <p>最高价低于涨停价才能进入「未触板」。触板后回落进入「炸板」。仅当现价等于涨停价且涨停池确认首板，才列为「已封首板」。盘中状态可能变化，休市页展示收盘结果，不能还原日内首次信号。</p>
-   <p>财报亏损、预亏只标记。沿用一进二重大风险核查，立案、处罚、ST、非标审计、退市等风险剔除，资料不全暂停入选。公告标题可能漏报或误判。同行业内按 60 日位置从低到高，再按量比从高到低排列。</p>
+   <p>财报亏损、预亏只标记。沿用一进二重大风险核查，立案、处罚、ST、非标审计、退市等风险剔除，资料不全暂停入选。公告标题可能漏报或误判。同一阶段优先显示与最高板重合的活跃主线，其次看其他达标主线，再按原有行业和形态条件排列。</p>
    <div class="action"><button data-close>关闭</button>${mode==='first'?'<button class="accent" id="scanConfig">调整条件</button>':''}</div>`);
   if($('scanConfig'))$('scanConfig').onclick=edit;
  }
@@ -340,6 +340,7 @@ const lowScan=(()=>{
   return `<button class="scan-card scan-${s.group}" data-low="${s.code}">
    <span class="scan-top"><strong>${esc(s.name)}</strong><small>${s.code}</small><b>${fixed(s.price)}</b>${ink(s.change)}</span>
    <span class="scan-tags"><span class="category">${esc(s.sector)}</span><span>${briefState(s)}</span>${riskCheck.note(s.risk)}</span>
+   ${!tag&&typeof stockThemes!=='undefined'?stockThemes.badge(s.code):''}
    <span class="scan-values"><span><small>60 日位置</small><b>${pc(s.p60)}</b></span><span><small>120 日位置</small><b>${pc(s.p120)}</b></span><span><small>量比</small><b>${fixed(s.ratio)}</b></span>${tinyChart(s)}</span>
    ${s.setup?`<span class="scan-evidence">${esc(s.setup.stats)}<br>突破参考 ${fixed(s.setup.trigger)} · 距离 ${pc(s.setup.distance*100)} · 支撑 ${fixed(s.setup.floor)}</span>`:''}
    ${!tag&&typeof tradePlan!=='undefined'?`<span class="plan-inline">${esc(tradePlan.inline(s,model.date))}</span>`:''}
@@ -354,6 +355,7 @@ const lowScan=(()=>{
   const counts=k=>subset.filter(s=>s.group===k).length;
   $('launchTabs').innerHTML=Object.entries(titles).map(([k,v])=>`<button data-stage="${k}" aria-pressed="${filter===k}">${v} <b>${counts(k)}</b></button>`).join('');
   const shown=subset.filter(s=>s.group===filter);
+  if(typeof stockThemes!=='undefined'&&stockThemes.rank(shown,s=>!s.fails.length&&s.risk.status==='pass')&&!['block','unknown','other'].includes(filter))shown.sort(stockThemes.byPriority);
   $('launchCount').textContent=(sector||'全部主线')+' · '+titles[filter]+' '+shown.length;
   const other=Object.keys(titles).find(k=>k!==filter&&counts(k));
   const msg=term&&!subset.length?'当前范围没有匹配的股票。':filter==='early'?model.state==='close'?'收盘时暂无符合条件的未触板股。':'当前没有符合条件的未触板股。':'当前范围暂无此类股票。';
@@ -472,6 +474,7 @@ const lowScan=(()=>{
   else if(b.dataset.low){const s=current.find(s=>s.code===b.dataset.low);if(s)detail(s)}
   else{sector=sector===b.dataset.line?'':b.dataset.line;search.value='';render()}
  });
+ document.addEventListener('themes-updated',()=>{if(active()&&model&&!error&&!replay())list()});
  $('refresh').addEventListener('click',()=>update(true));
  document.addEventListener('risk-updated',e=>{if(active())render(e.detail?.force===true)});
  window.addEventListener('hashchange',activate);

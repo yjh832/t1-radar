@@ -168,7 +168,7 @@ const firstBoard = (()=>{
    <td data-col="首板分"><div class="board-score"><b>${score}</b><span><i style="width:${s.score||0}%"></i></span></div></td>
    <td data-col="初筛"><span class="board-pick" title="${esc(s.reasons.join('，'))}">${flagged?riskCheck.badge(s.risk):s.picked?'入选':'未入选'}</span>
     ${riskCheck.note(s.risk)}${reason?`<small class="risk-short rb-${s.risk.status}">${esc(reason)}</small>`:''}${later?'<small class="risk-short rb-block">当前有风险</small>':''}</td>
-   <td data-col="行业 · 涨停"><span>${esc(s.sector||'—')} <small>${s.peers||'—'} 只</small></span></td>
+   <td data-col="行业 · 涨停"><span>${esc(s.sector||'—')} <small>${s.peers||'—'} 只</small></span>${s.picked&&!data.review&&typeof stockThemes!=='undefined'?stockThemes.badge(s.code):''}</td>
    <td data-col="首封 / 末封">${hhmm(s.first)}<small>${hhmm(s.last)}</small></td>
    <td data-col="开板">${s.breaks==null?'—':s.breaks+' 次'}</td>
    <td data-col="换手率">${pc(s.turn)}</td>
@@ -183,6 +183,7 @@ const firstBoard = (()=>{
   if(!data)return;
   const term=search.value.trim().toUpperCase().replace(/\s/g,'');
   const shown=groups[selection].filter(s=>(s.code+s.name+s.sector).replace(/\s/g,'').toUpperCase().includes(term));
+  if(typeof stockThemes!=='undefined'&&!data.review&&!data.stale&&['picked','confirmed'].includes(selection)&&stockThemes.rank(shown,s=>s.picked))shown.sort((a,b)=>Number(b.confirmed)-Number(a.confirmed)||stockThemes.byPriority(a,b));
   $('boardCount').textContent=`${groupNames[selection]} · ${shown.length} 只`;
   const alt=['blocked','pending','out',...(data.target?['broken','unknown']:[])];
   $('boardFilter').innerHTML=alt.map(k=>`<button data-group="${k}" aria-pressed="${selection===k}">${groupNames[k]} ${groups[k].length}</button>`).join('');
@@ -357,6 +358,7 @@ const firstBoard = (()=>{
   }
  });
  document.addEventListener('risk-updated',e=>{if(!panel.hidden&&!replay())render(e.detail?.force===true)});
+ document.addEventListener('themes-updated',()=>{if(!panel.hidden&&data&&groups[selection]&&!replay())list()});
  $('refresh').addEventListener('click',()=>update());
  window.addEventListener('hashchange',()=>{activate();window.scrollTo(0,0)});
  window.addEventListener('online',()=>update());

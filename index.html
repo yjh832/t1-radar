@@ -17,17 +17,18 @@
 <script src="recognition.js?v=4" defer></script>
 <link rel="stylesheet" href="launch.css?v=8">
 <script src="seed.js?v=4"  defer></script>
-<script src="risk.js?v=4" defer></script>
+<script src="risk.js?v=9" defer></script>
 <script src="intraday.js?v=8" defer></script>
 <script src="daily-analysis.js?v=8" defer></script>
-<script src="app.js?v=8" defer></script>
-<script src="board.js?v=7" defer></script>
-<script src="launch.js?v=7" defer></script>
+<script src="themes.js?v=9" defer></script>
+<script src="app.js?v=9" defer></script>
+<script src="board.js?v=9" defer></script>
+<script src="launch.js?v=9" defer></script>
 <script src="portfolio.js?v=7" defer></script>
 <script src="mobile.js?v=8" defer></script>
-<link rel="stylesheet" href="plan.css?v=8">
+<link rel="stylesheet" href="plan.css?v=9">
 <link rel="stylesheet" href="theme.css?v=8">
-<script src="plan.js?v=7" defer></script>
+<script src="plan.js?v=9" defer></script>
 <script src="interface.js?v=8" defer></script>
 </head>
 <body>
@@ -53,7 +54,7 @@
     <div id="indexList"></div>
   </section>
   <div id="mobileStatus" role="status"></div>
-  <div class="notice"><b>选股依据</b><span>同一事件内先看关联强度，再看竞价表现。强关联仅表示联系紧密，不代表利好。</span><button class="text" id="source">正在连接行情</button></div>
+  <div class="notice"><b>选股依据</b><span>同一事件内先看关联强度和竞价状态，再对照主线。强关联仅表示联系紧密，不代表利好。</span><button class="text" id="source">正在连接行情</button></div>
   <section id="myPositions" aria-label="我的持仓">
     <div class="toolbar holdings"><h2 class="portfolio-title">我的持仓</h2><span id="assets"></span><div class="tools"><button class="accent" id="upload">上传持仓截图</button><button id="edit">编辑</button></div></div>
     <input type="file" id="picture" accept="image/*" hidden>

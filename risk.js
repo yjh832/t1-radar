@@ -244,5 +244,6 @@ const riskCheck=(()=>{
     ${y&&y!==f?`<p>${esc(y.REPORT_DATE_NAME)} · 归母净利润 ${yuan(y.PARENTNETPROFIT)} · 扣非 ${yuan(y.KCFJCXSYJLR)} · 每股净资产 ${fixed(y.BPS)} 元</p>`:''}
     <small>${r.cut?'复盘截止 '+r.cut:r.at?'核查于 '+r.at:'数据未齐'}　<a target="_blank" rel="noopener noreferrer" href="${openUrl}">查公司公告 ↗</a></small></div>`;
  }
- return {ensure,assess,readRisk,judge,brief,badge,tag,markup,st,note};
+ const recent=code=>(results.get(code)?.notices||[]).map(({display_time,title,art_code})=>({display_time,title,art_code}));
+ return {ensure,assess,readRisk,judge,brief,badge,tag,markup,st,note,recent};
 })();

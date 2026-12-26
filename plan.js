@@ -111,8 +111,9 @@ const tradePlan=(()=>{
   const g=s.decision;
   const price=g.open==null?'待确认':fixed(g.open)+'　'+pct(g.gap);
   return `<button type="button" data-plan-stock="${s.code}" class="trade-card trade-${g.state}">
-    <span class="trade-title"><strong>${esc(s.name)}</strong><small>${s.code}</small><b>${labels[g.state]}</b></span>
+    <span class="trade-title"><strong>${esc(s.name)}</strong><small>${s.code}</small>${s.sector?'<small class="trade-sector">'+esc(s.sector)+'</small>':''}<b>${labels[g.state]}</b></span>
     <span class="trade-tags">${s.sources.map(x=>`<span>${esc(sourceText(x))}</span>`).join('')}${riskCheck.note(s.risk)}</span>
+    ${typeof stockThemes!=='undefined'?stockThemes.preview(s.code)+(!['stop','unknown'].includes(g.state)?stockThemes.badge(s.code):''):''}
     <span class="trade-values"><span>基准收盘<b>${fixed(s.close)}</b></span><span>计划高开<b>${rangesText(g)}</b></span><span>实际开盘<b>${price}</b></span></span>
     ${g.trigger?`<span>突破参考 ${fixed(g.trigger)}${g.floor?' · 支撑 '+fixed(g.floor):''}</span>`:''}
     <span class="trade-why">${esc(g.reason)} ›</span></button>`;
@@ -120,6 +121,7 @@ const tradePlan=(()=>{
  function render(){
   if(!isRecent()||replay())return;
   const all=model.rows.map(readState);
+  if(typeof stockThemes!=='undefined'){stockThemes.setPlan(all);stockThemes.ensure(all)}
   drawLow(all);
   if(!active()){
    const slot=$('planDetail');
@@ -139,7 +141,8 @@ const tradePlan=(()=>{
   tabs.innerHTML=Object.entries(labels).map(([k,v])=>`<button data-plan-tab="${k}" aria-pressed="${filter===k}">${v} <b>${rows.filter(s=>k==='all'||s.decision.state===k).length}</b></button>`).join('');
   const shown=rows.filter(s=>filter==='all'||s.decision.state===filter);
   const order={go:0,watch:1,wait:2,unknown:3,stop:4};
-  shown.sort((a,b)=>order[a.decision.state]-order[b.decision.state]);
+  const boost=typeof stockThemes!=='undefined'&&stockThemes.rank(shown,s=>!['stop','unknown'].includes(s.decision.state));
+  shown.sort((a,b)=>order[a.decision.state]-order[b.decision.state]||(boost&&!['stop','unknown'].includes(a.decision.state)?stockThemes.byPriority(a,b):0));
   const html=shown.length?shown.map(card).join(''):empty('当前条件下暂无计划标的。');
   if(list.last!==html){list.innerHTML=html;list.last=html}
   const note=[...model.notes];
@@ -162,9 +165,9 @@ const tradePlan=(()=>{
     return `<p><b>${esc(sourceText(x))}</b> · ${pct(v.low)} ～ ${pct(v.high)}<br>${esc(x.detail||x.shape||'复核次日开盘涨幅和涨停价')}${x.trigger?' · 需高于 '+fixed(x.trigger):''}</p>`
    }).join('')}${riskCheck.markup(s.risk)}`;
  }
- function open(s){
+ function open(s,concept){
   modal(s.name+' '+s.code+' · 次日计划',`<div id="planDetail" data-code="${s.code}" data-base="${model.base}">${details(readState(s))}</div><section id="trend"></section><div class="action"><button data-close>返回计划</button></div>`,true);
-  mountDaily($('trend'),s,false,null,{board:s.sources.some(x=>x.mode==='board')?model.base:'',launch:s.sources.some(x=>x.mode!=='board')});
+  mountDaily($('trend'),s,false,null,{concept,board:s.sources.some(x=>x.mode==='board')?model.base:'',launch:s.sources.some(x=>x.mode!=='board')});
  }
 
  function drawLow(all){
@@ -236,7 +239,7 @@ const tradePlan=(()=>{
    const days=[...new Set(sessions.map(d=>d.replaceAll('-','')).filter(d=>validDate(d)&&d<=today))].sort();
    const base=baseFor(days,time);
    if(!base||days.length<2||Date.parse(iso(today))-Date.parse(iso(base))>12*DAY_MS)throw Error();
-   if(model?.base!==base){model=null;$('planBody').hidden=true;$('launchPlan').innerHTML='';$('launchPlan').last=''}
+   if(model?.base!==base){if(typeof stockThemes!=='undefined')stockThemes.setPlan([]);model=null;$('planBody').hidden=true;$('launchPlan').innerHTML='';$('launchPlan').last=''}
    const weekday=![0,6].includes(new Date(iso(today)).getUTCDay());
    const upcoming=base===today||!weekday||t<'09:15';
    if(!upcoming&&t>='15:01'&&days.at(-1)!==today&&weekday){
@@ -297,6 +300,7 @@ const tradePlan=(()=>{
     <label>上限（%）<input name="max" type="number" value="${p.high}" step="0.1" min="-20" max="20" required></label></div>
    <p>一进二沿用战法页的设置。多组入选取区间交集，含端点。缩量回调、横盘蓄势需高于各自突破价，炸板需收复原涨停价。低位默认 1%～5% 为经验设置，未经胜率验证。</p>
    <p>按北京时间 09:25 至 09:30 的当日开盘报价复核。须有成交量和有效涨停价，昨收要与计划相符。开盘涨停、超出区间、跌破支撑、重大风险均不参与。公告或报价缺失、过期时不判通过。09:30 后只核对开盘结果。</p>
+   <p>同一竞价状态下，优先与最高板共用活跃主线的股票，再看其他主线。仅对照近期市场，暂停复核和不参与的股票不加权。概念和相关消息不能证明涨停原因。</p>
    <p>开盘价来自公开报价，无法保证每只股票在集合竞价撮合成交。条件符合也不保证可以买到或盈利，网页不会下单。</p>
    <p>页面前台在收盘后汇总并保存在此浏览器。次日开盘前后可复核名单。没有保存的低位记录无法在盘中补算。一进二可按最近已收盘的涨停池和当前风险重算。不同设备不自动同步。</p>
    <div id="planIssue" class="error" role="alert"></div><div class="action"><button type="button" data-close>取消</button><button class="accent">保存并复核</button></div></form>`);
@@ -328,7 +332,7 @@ const tradePlan=(()=>{
  const click=e=>{
   const code=e.target.closest('[data-plan-stock]')?.dataset.planStock;
   const s=code&&model?.rows.find(x=>x.code===code);
-  if(s)open(s);
+  if(s)open(s,e.target.closest('[data-topic]')?.dataset.topic);
  };
  list.onclick=click;$('launchPlan').onclick=click;
  $('refresh').addEventListener('click',()=>{if(routes())update(true)});
@@ -345,6 +349,7 @@ const tradePlan=(()=>{
   if(model)model.stale=true;
   activate();
  });
+ document.addEventListener('themes-updated',()=>{if(routes())render()});
  function tick(){
   if(document.hidden||replay()||!navigator.onLine)return;
   const t=now().slice(11,16),date=day();
@@ -357,5 +362,9 @@ const tradePlan=(()=>{
  }
  setInterval(tick,1000);
  activate();
- return {collectLow,collectBoard,inline,gate,merge,baseFor,update};
+ function openCode(code){
+  const s=model?.rows.find(x=>x.code===code);
+  if(s)open(s);
+ }
+ return {collectLow,collectBoard,inline,gate,merge,baseFor,update,openCode};
 })();
