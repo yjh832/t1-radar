@@ -203,6 +203,7 @@ const firstBoard = (()=>{
   const opened=$('dialog').open&&$('boardRiskDetail')?.dataset.code;
   if(!data.stale)riskCheck.ensure([...candidates,...screened.filter(s=>s.code===opened)],force===true);
   const all=screen(data.rows,scope,rules,data),picked=all.filter(x=>x.picked);
+  if(typeof tradePlan!=='undefined')tradePlan.collectBoard(data,all);
   const blocked=all.filter(x=>x.technical&&x.risk.status==='block');
   const pending=all.filter(x=>x.technical&&x.risk.status==='unknown');
   const won=x=>x.outcome===(review?'promoted':'sealed');
@@ -315,7 +316,7 @@ const firstBoard = (()=>{
    $('radarLink').setAttribute('aria-current','false');
    return;
   }
-  panel.hidden=!active;$('eventDashboard').hidden=active||location.hash==='#holdings';
+  panel.hidden=!active;$('eventDashboard').hidden=active||['#holdings','#plan'].includes(location.hash);
   $('footSource').textContent=active?'东方财富涨停池、公告及财报 · 腾讯行情 · 北京时间':'腾讯行情 · 东方财富快讯 · 北京时间';
   $('explain').textContent=active?'一进二评分说明':'数据与评分说明';
   $('explain').onclick=active?help:explain;

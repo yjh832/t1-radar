@@ -155,9 +155,9 @@
  }
  function activate(){
   const active=location.hash==='#holdings';
-  box.hidden=!active;dashboard.hidden=active||['#board','#launch'].includes(location.hash);
+  box.hidden=!active;dashboard.hidden=active||['#board','#launch','#plan'].includes(location.hash);
   $('holdLink').setAttribute('aria-current',active?'page':'false');
-  $('radarLink').setAttribute('aria-current',!active&&!['#board','#launch'].includes(location.hash)?'page':'false');
+  $('radarLink').setAttribute('aria-current',!active&&!['#board','#launch','#plan'].includes(location.hash)?'page':'false');
   clearInterval(timer);request?.abort();request=null;
   if(active){
    $('holdHome').append(hold);

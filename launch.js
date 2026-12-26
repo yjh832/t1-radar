@@ -342,6 +342,7 @@ const lowScan=(()=>{
    <span class="scan-tags"><span class="category">${esc(s.sector)}</span><span>${briefState(s)}</span>${riskCheck.note(s.risk)}</span>
    <span class="scan-values"><span><small>60 日位置</small><b>${pc(s.p60)}</b></span><span><small>120 日位置</small><b>${pc(s.p120)}</b></span><span><small>量比</small><b>${fixed(s.ratio)}</b></span>${tinyChart(s)}</span>
    ${s.setup?`<span class="scan-evidence">${esc(s.setup.stats)}<br>突破参考 ${fixed(s.setup.trigger)} · 距离 ${pc(s.setup.distance*100)} · 支撑 ${fixed(s.setup.floor)}</span>`:''}
+   ${!tag&&typeof tradePlan!=='undefined'?`<span class="plan-inline">${esc(tradePlan.inline(s,model.date))}</span>`:''}
    ${s.shape&&!tag?`<span class="scan-shape">${esc(s.shape)}${model.state==='close'?'':' · 未收盘'}</span>`:''}
    ${tag?`<span class="scan-reason">${titles[s.group]} · ${esc(tag)}</span>`:''}
    <span class="scan-bottom"><small>此前 20 日 ${pct(s.run)}　${s.first?'首触 '+stamp(s.first):'距涨停 '+pc(100*(s.cap/s.price-1))}</small><span>依据与 K 线 ›</span></span></button>`;
@@ -372,6 +373,7 @@ const lowScan=(()=>{
    <p>${esc(s.priceBasis)}${/不复权|日线原价/.test(s.priceBasis)?' · 除权除息可能影响低位判断':''}</p>
    <p>${esc(s.line.name)}近 5 日有 ${s.line.days} 天出现涨停，共 ${s.line.distinct} 只不同股票。样本中当日涨幅至少 3% 的有 ${s.line.moving} 只。</p>
    <div class="scan-counts">${model.days.map((d,i)=>`<div>${iso(d).slice(5)}<b>${s.line.counts[i]} 家</b></div>`).reverse().join('')}</div>
+   ${!s.fails.length&&typeof tradePlan!=='undefined'?`<p class="plan-inline">${esc(tradePlan.inline(s,model.date))}　<a href="#plan" data-close>看次日计划 ›</a></p>`:''}
    ${riskCheck.markup(s.risk)}`;
   if(slot.last!==html){slot.innerHTML=html;slot.last=html}
  }
@@ -394,6 +396,7 @@ const lowScan=(()=>{
    const group=s.fails.length?'other':risk.status==='pass'?s.status:risk.status;
    return {...s,risk,group};
   }).sort((a,b)=>(a.setup&&b.setup?a.setup.distance-b.setup.distance:0)||b.line.heat-a.line.heat||a.sector.localeCompare(b.sector,'zh')||a.p60-b.p60||b.ratio-a.ratio||a.code.localeCompare(b.code));
+  if(typeof tradePlan!=='undefined')tradePlan.collectLow(model,current);
   if(sector&&!model.lines.some(x=>x.name===sector))sector='';
   const lines=$('launchLines');
   const left=lines.scrollLeft;

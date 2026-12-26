@@ -20,11 +20,13 @@
 <script src="risk.js?v=4" defer></script>
 <script src="intraday.js?v=6" defer></script>
 <script src="daily-analysis.js?v=6" defer></script>
-<script src="app.js?v=6" defer></script>
-<script src="board.js?v=6" defer></script>
-<script src="launch.js?v=6" defer></script>
-<script src="portfolio.js?v=4" defer></script>
+<script src="app.js?v=7" defer></script>
+<script src="board.js?v=7" defer></script>
+<script src="launch.js?v=7" defer></script>
+<script src="portfolio.js?v=7" defer></script>
 <script src="mobile.js?v=4" defer></script>
+<link rel="stylesheet" href="plan.css?v=7">
+<script src="plan.js?v=7" defer></script>
 </head>
 <body>
 <header>
@@ -32,6 +34,7 @@
   <nav class="model-nav" aria-label="选股模型">
     <a id="radarLink" href="#" aria-current="page">事件雷达</a>
     <a id="boardLink" href="#board">一进二战法</a>
+    <a id="planLink" href="#plan">次日计划</a>
     <a id="holdLink" href="#holdings">持仓优化</a>
   </nav>
   <div class="controls"><span id="light"></span><b id="session">休市</b><time id="clock"></time>
@@ -103,6 +106,7 @@
         <button id="launchHelp">筛选说明</button><button id="launchEdit" class="accent">调整条件</button>
       </div>
     </div>
+    <div id="launchPlan"><a href="#plan">查看次日交易计划 ›</a></div>
     <div id="launchModes" role="group" aria-label="低位发掘模型"></div>
     <div id="launchRules"></div>
     <div id="launchStatus" role="status" aria-live="polite"></div>
@@ -115,6 +119,22 @@
       <div id="launchFoot"></div>
     </div>
     <p class="launch-fine">未触板的股票可能回落，封板也不保证成交。财报亏损只提示，立案等重大风险剔除。</p>
+  </section>
+  <section id="plan" hidden aria-label="次日交易计划">
+    <div class="trade-head"><h2>次日交易计划</h2><button class="accent" id="planSettings">竞价规则</button></div>
+    <div id="planDate"></div><div id="planRules"></div>
+    <div id="planStatus" role="status">正在汇总收盘名单…</div>
+    <div id="planBody" hidden>
+      <div id="planSummary"></div>
+      <div class="trade-head"><h3>开盘复核</h3>
+       <select id="planSource" aria-label="按计划来源筛选"><option value="all">全部来源</option><option value="multi">多组重合</option><option value="board">一进二</option><option value="first">首板启动</option><option value="pull">缩量回调</option><option value="base">横盘蓄势</option></select>
+      </div>
+      <div id="planTabs" role="group" aria-label="按竞价结果筛选"></div>
+      <div id="planNotes" role="status"></div>
+      <div id="planList"></div>
+    </div>
+    <p class="plan-tip">收盘后在本机汇总。下一交易日 09:25～09:30 按开盘报价和最新风险判断。09:30 后仅复核开盘结果。符合条件仍需确认能否成交。</p>
+    <div class="trade-links"><a href="#launch">低位发掘 ›</a><a href="#board">一进二战法 ›</a></div>
   </section>
   <section id="portfolio" aria-label="持仓优化" hidden><div id="holdHome"></div><div id="insights"></div></section>
   <footer><span id="footSource">腾讯行情 · 东方财富快讯 · 北京时间</span><button class="text" id="explain">数据与评分说明</button></footer>

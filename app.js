@@ -359,7 +359,7 @@ function matchesFor(code){
 }
 function checkWatch(force=false){
  if(replay()||document.hidden)return;
- const eventsVisible=!['#holdings','#board','#launch'].includes(location.hash);
+ const eventsVisible=!['#holdings','#board','#launch','#plan'].includes(location.hash);
  const opened=$('dialog').open&&$('stockRiskDetail')?.dataset.code;
  const signals=eventsVisible?ranked.filter(s=>s.stars>0||s.technicalScore>=70):[];
  riskCheck.ensure([...account.positions,byCode[opened],...signals],force);
@@ -1413,7 +1413,7 @@ $('dialog').addEventListener('click',e=>{
 document.addEventListener('risk-updated',()=>{
  if(replay())return;
  gateSignals(ranked);renderPositions();updateStockRisk();
- if(!['#board','#holdings','#launch'].includes(location.hash)){renderAuction();renderPool()}
+ if(!['#board','#holdings','#launch','#plan'].includes(location.hash)){renderAuction();renderPool()}
 });
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshRiskViews(true)});
 window.addEventListener('pageshow',e=>{if(e.persisted)refreshRiskViews(true)});
