@@ -98,3 +98,60 @@
  .minute-view svg{font-size:10px}
  .minute-date,.minute-caption{font-size:11px}
 }
+
+/* Trading-day navigation and pattern review */
+.k-jump,.k-hint,.shape-head,.shape-lead,.shape-links,.shape-metrics,.shape-levels{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.k-jump{margin-top:9px;flex-wrap:nowrap}
+.k-jump .k-date{font-size:14px;width:145px;color:#98e9ff;min-height:36px;padding:4px 6px;border-color:#355a77;text-align:center}
+.k-jump button{min-height:36px;font-size:12px;font-weight:500;padding:5px 10px}
+#content .k-jump button:disabled{cursor:default;opacity:.46}
+.k-jump button:last-child{margin-left:auto}
+.k-hint{justify-content:space-between;font-size:11.5px;color:#a5b8d7;margin:4px 0}
+.k-hint button,.to-analysis,.shape-head button{font-size:12px;min-height:30px}
+.k-hint button{font-weight:600}
+.shape-panel{margin:10px 0 16px;border:1px solid #314661;border-radius:13px;background:linear-gradient(155deg,#182942,#101a2e 72%);font-size:13px;line-height:1.65;padding:13px}
+.shape-head{color:#e7f2ff;font-size:14px;justify-content:space-between}
+.shape-head span{font-size:11.5px;color:#aec3e1}
+.shape-head strong{color:#ffce77}
+.shape-head .up,.shape-up b{color:#ff839b}
+.shape-head .down,.shape-down b{color:#56dfae}
+.shape-thumb{width:88px;min-width:70px;background:#0d1629;border:1px solid #2e4260;border-radius:8px;padding:3px}
+.shape-lead{margin:9px 0;color:#adcaee;line-height:1.5;gap:12px;flex-wrap:nowrap}
+.shape-lead strong{color:#eff7ff;font-size:18px}
+.shape-metrics{margin:6px 0;color:#bfdaff;font-size:12px}
+.shape-metrics span{background:#253956;padding:2px 7px;border-radius:5px}
+.shape-summary{background:#0a162bc4;padding:10px;border-radius:9px;margin:10px 0}
+.shape-summary>div{margin:3px 0}
+.shape-levels,.shape-panel small{color:#a5bad9;font-size:12px}
+.shape-panel small{display:block;margin-top:8px}
+.shape-levels b{color:#e5eeff}
+.shape-risk{margin:8px 0;padding:7px;background:#472437;color:#ffb7b7;border-radius:7px}
+.shape-focus{margin-top:7px}
+.shape-focus b{color:#84dfff}
+.shape-panel details{border-top:1px solid #30405a;margin-top:10px;padding-top:8px;font-size:12px;color:#abc1e2}
+.shape-panel summary{color:#97dbff;cursor:pointer}
+.shape-links{gap:6px 14px}
+.minute-box:has(.minute-view[hidden]){min-height:125px}
+.minute-box:has(.minute-view[hidden]) .minute-info{padding:10px 4px}
+@media(max-width:510px){
+ .k-jump{gap:5px}
+ .k-jump .k-date{width:auto;flex:1;font-size:14px;padding:4px 0}
+ .k-jump button{padding:4px 6px;font-size:11.5px}
+ .shape-panel{padding:10px}
+ .shape-head{gap:5px}
+ .shape-head span{font-size:11px}
+ .minute-head button{font-size:12px}
+}
+@media(max-width:355px){
+ .k-jump{gap:3px}
+ .k-jump button{font-size:11px;padding:3px}
+ .k-jump .k-date{font-size:12px}
+ .shape-head{font-size:13px}
+ .shape-levels{gap:4px;font-size:11px}
+}
+
+#launchModes{display:grid;grid-template-columns:repeat(3,1fr);max-width:490px;background:#0e192b;border:1px solid #293d59;border-radius:11px;padding:3px;gap:3px;margin-top:10px}
+#launchModes button{min-height:36px;background:transparent;color:#aec6e4;padding:5px 4px;border-color:transparent;border-radius:8px;font-size:13px}
+#launchModes button[aria-pressed=true]{background:#24466e;border-color:#417ba7;color:#ecfaff}
+.scan-evidence{color:#cee1f5;padding:8px;background:#101c30;border-radius:7px}
+.scan-shape{color:#93deff}

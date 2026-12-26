@@ -955,19 +955,56 @@ function pricePosition(bars,n){
  const lo=Math.min(...recent.map(b=>b.l)),hi=Math.max(...recent.map(b=>b.h));
  return hi>lo?Math.round((recent.at(-1).c-lo)/(hi-lo)*100)+'%':'--';
 }
-function mountDaily(root,stock,offline,through){
+function mountDaily(root,stock,offline,through,extra={}){
  const request=new AbortController();
- let observer=null,history=[],windowBars=[],focus=-1;
+ let observer=null,history=[],windowBars=[],focus=-1,chosen='',drag=null;
+ const context={stock,...extra,basis:''};
  const visible=new Set([5,10,20]);
  stopChart=()=>{request.abort();observer?.disconnect()};
  root.innerHTML=`<div class="k-heading">
   <div class="k-label"><strong>日 K 线</strong><span></span></div>
   <div class="k-ranges" role="group" aria-label="显示交易日数">${ranges.map(n=>`<button type="button" data-days="${n}" aria-pressed="${chartRange===n}">${n}日</button>`).join('')}</div>
  </div>
- <div class="k-body"></div>`;
+ <div class="k-jump" hidden><button type="button" data-prev-day aria-label="前一交易日">‹ 前一天</button>
+ <select aria-label="选择日 K 交易日" class="k-date"></select>
+ <button type="button" data-next-day aria-label="后一交易日">后一天 ›</button>
+ <button type="button" data-last-day>最新</button></div>
+ <div class="k-body"></div><section class="shape-panel" aria-label="日 K 形态与短期趋势" hidden></section>`;
  const body=root.querySelector('.k-body');
  root.setAttribute('aria-label','当日分时与日 K 线');
- if(typeof intraday!=='undefined')intraday.mount(root,stock,offline,through,request.signal);
+ const minute=typeof intraday!=='undefined'?intraday.mount(root,stock,offline,through,request.signal):null;
+ const nav=root.querySelector('.k-jump'),picker=root.querySelector('.k-date'),analysis=root.querySelector('.shape-panel');
+ const prev=nav.querySelector('[data-prev-day]'),next=nav.querySelector('[data-next-day]'),latest=nav.querySelector('[data-last-day]');
+ latest.textContent=extra.review?'复盘日':offline?'最后一天':'最新';
+ function jump(target){
+  if(!target)return;
+  const dialog=$('dialog'),top=dialog.getBoundingClientRect().top+dialog.querySelector('.modalHead').offsetHeight;
+  dialog.scrollTop+=target.getBoundingClientRect().top-top-6;
+ }
+ function riskUpdate(){if(typeof dailyAnalysis!=='undefined')dailyAnalysis.risk(analysis,stock)}
+ document.addEventListener('risk-updated',riskUpdate,{signal:request.signal});
+ analysis.onclick=e=>{if(e.target.closest('[data-show-minute]'))jump(root.querySelector('.minute-box'))};
+ const minuteHead=root.querySelector('.minute-head');
+ if(minuteHead){
+  const link=document.createElement('button');
+  link.type='button';link.className='text to-analysis';link.textContent='看研判 ↓';link.hidden=true;
+  link.onclick=()=>jump(analysis);minuteHead.insertBefore(link,minuteHead.lastElementChild);
+ }
+ function report(){
+  const index=history.findIndex(b=>b.date===chosen);
+  if(index<0)return;
+  picker.value=chosen;prev.disabled=chosen===windowBars[0].date;
+  next.disabled=latest.disabled=index===history.length-1;
+  const days=history.slice(0,index+1);
+  body.querySelector('.k-positions').textContent=`20 日位置 ${pricePosition(days,20)} · 半年位置 ${pricePosition(days,120)}`;
+  if(typeof dailyAnalysis==='undefined'){analysis.hidden=false;analysis.textContent='形态研判模块未加载，请刷新页面。';return}
+  analysis.hidden=false;
+  const summary=dailyAnalysis.render(analysis,history,index,context);
+  riskUpdate();
+  const shortcut=body.querySelector('.k-report');
+  shortcut.textContent=summary?summary.shape.name+' · '+summary.verdict+' ↓':'查看研判 ↓';
+  if(minuteHead)minuteHead.querySelector('.to-analysis').hidden=false;
+ }
  for(const el of root.querySelectorAll('[data-days]')){
   el.onclick=()=>{
    chartRange=Number(el.dataset.days);save('klineRange',chartRange);
@@ -985,7 +1022,8 @@ function mountDaily(root,stock,offline,through){
    const series=await query('daily?codes='+stock.code+'&info=1',{signal:request.signal});
    if(request.signal.aborted)return;
    const rows=Array.isArray(series)?series:series.rows;
-   root.querySelector('.k-label span').textContent=series.source||'腾讯 · 前复权';
+   context.basis=series.source||'腾讯 · 前复权';
+   root.querySelector('.k-label span').textContent=context.basis;
    history=prepareDaily(rows,through||(offline?'2026-12-18':now().slice(0,10)));
    if(!history.length){message('暂无可用日线','重新加载');return}
   }catch(error){
@@ -994,8 +1032,12 @@ function mountDaily(root,stock,offline,through){
   }
   body.innerHTML=`<div class="k-readout"></div>
   <div class="k-legend" role="group" aria-label="显示或隐藏均线">${averages.map(([n,color])=>`<button type="button" style="--ma:${color}" data-ma="${n}" aria-pressed="${visible.has(n)}" title="切换 ${n} 日均线">MA${n}<span></span></button>`).join('')}</div>
-  <div class="k-canvas" role="slider" aria-label="${esc(stock.name)} 日 K 线，左右方向键逐日查看" tabindex="0" aria-valuemin="1"></div>
-  <div class="k-info"><span class="k-length"></span><span>20 日位置 ${pricePosition(history,20)} · 半年位置 ${pricePosition(history,120)}</span></div>`;
+  <div class="k-hint"><span>点日 K 看当天分时 ↑</span><button type="button" class="text k-report">看研判 ↓</button></div>
+  <div class="k-canvas" role="slider" aria-label="${esc(stock.name)} 日 K 线，点选或用左右方向键查看对应分时及研判" tabindex="0" aria-valuemin="1"></div>
+  <div class="k-info"><span class="k-length"></span><span class="k-positions"></span></div>`;
+  body.querySelector('.k-report').onclick=()=>jump(analysis);
+  nav.hidden=false;
+  if(through&&through!==history.at(-1).date)minute?.select(history.at(-1).date);
   for(const el of body.querySelectorAll('[data-ma]')){
    const n=Number(el.dataset.ma);
    el.disabled=history.length<n;
@@ -1015,6 +1057,14 @@ function mountDaily(root,stock,offline,through){
   if(w<140||h<125)return;
   windowBars=history.slice(-chartRange);
   const count=windowBars.length;
+  const last=windowBars.at(-1).date;
+  if(picker.length!==count||picker.options[0]?.value!==last){
+   picker.innerHTML=windowBars.slice().reverse().map(b=>`<option value="${b.date}">${b.date}</option>`).join('');
+  }
+  if(chosen&&!windowBars.some(b=>b.date===chosen)){
+   chosen=last;minute?.select(offline?last:null);
+  }
+  if(!chosen)chosen=last;
   const active=averages.filter(([n])=>visible.has(n));
   const vals=windowBars.flatMap(b=>[b.l,b.h,...active.map(([n])=>b.ma[n]).filter(Number.isFinite)]);
   const bottom=Math.min(...vals),top=Math.max(...vals);
@@ -1054,6 +1104,7 @@ function mountDaily(root,stock,offline,through){
   panel.innerHTML=`<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true">
    ${axis.join('')}<path class="k-guide" d="M${x0} ${volumeBottom}H${x1}"/>
    <text x="${w-2}" y="${volumeTop+10}" text-anchor="end">成交量</text>
+   <rect class="k-pinned" y="${topY}" height="${volumeBottom-topY}" width="${Math.max(4,step)}" fill="#83dfff" opacity=".15"/>
    ${candlesticks.join('')}${lines.join('')}
    <path class="k-cross"/><g class="k-mark"><rect width="${w-x1-1}" height="17" rx="3"/><text x="${(w-x1-1)/2}" y="12" text-anchor="middle"></text></g>
   </svg>`;
@@ -1075,17 +1126,47 @@ function mountDaily(root,stock,offline,through){
    panel.setAttribute('aria-valuenow',focus+1);
    panel.setAttribute('aria-valuetext',info.innerText);
   }
-  function point(e){
-   const box=panel.getBoundingClientRect();
-   inspect(Math.floor((e.clientX-box.left-x0)/step),e.clientY-box.top);
+  const indexOfDate=()=>windowBars.findIndex(b=>b.date===chosen);
+  function choose(index,reveal=false,reset=false){
+   const i=Math.min(count-1,Math.max(0,index)),bar=windowBars[i];
+   if(!bar)return;
+   chosen=bar.date;
+   inspect(i);
+   panel.querySelector('.k-pinned').setAttribute('x',px(i)-Math.max(4,step)/2);
+   panel.dataset.selected=chosen;
+   report();
+   if(reveal||reset)minute?.select(!offline&&reset&&(!through||through===chosen)?null:chosen);
+   if(reveal===true)jump(root.querySelector('.minute-box'));
   }
-  panel.onpointermove=point;panel.onpointerdown=point;
-  panel.onpointerleave=e=>{if(e.pointerType==='mouse')inspect(count-1)};
-  panel.onkeydown=e=>{
-   const target={ArrowLeft:focus-1,ArrowRight:focus+1,Home:0,End:count-1}[e.key];
-   if(typeof target==='number'){e.preventDefault();inspect(target)}
+  function at(e){
+   const x=e.clientX-panel.getBoundingClientRect().left;
+   return Math.max(0,Math.min(count-1,Math.floor((x-x0)/step)));
+  }
+  prev.onclick=()=>choose(indexOfDate()-1,'step');
+  next.onclick=()=>choose(indexOfDate()+1,'step');
+  latest.onclick=()=>choose(count-1,'step',true);
+  picker.onchange=()=>choose(windowBars.findIndex(b=>b.date===picker.value),true);
+  panel.onpointerdown=e=>{
+   if(!e.isPrimary||e.button!==0)return;
+   drag=e.pointerId;
+   inspect(at(e));
   };
-  inspect(count-1);
+  panel.onpointermove=e=>{
+   if(drag===e.pointerId)inspect(at(e),e.clientY-panel.getBoundingClientRect().top);
+   else if(e.pointerType==='mouse')inspect(at(e),e.clientY-panel.getBoundingClientRect().top);
+  };
+  panel.onpointercancel=()=>{drag=null;inspect(indexOfDate())};
+  panel.onpointerleave=e=>{if(e.pointerType==='mouse'){drag=null;inspect(indexOfDate())}};
+  panel.onpointerup=e=>{
+   if(drag!==e.pointerId)return;
+   drag=null;choose(at(e),true);
+  };
+  panel.onkeydown=e=>{
+   const pos=indexOfDate();
+   const target={ArrowLeft:pos-1,ArrowRight:pos+1,Home:0,End:count-1,Enter:pos,' ':pos}[e.key];
+   if(typeof target==='number'){e.preventDefault();choose(target,e.key==='Enter'||e.key===' '?true:'step')}
+  };
+  choose(indexOfDate());
  }
  if(offline)message('截图复盘截至 2026-12-18','联网查看历史 K 线');
  else fetchDaily();

@@ -155,7 +155,7 @@ const firstBoard = (()=>{
     ${related.length?`<h3>当前关联事件 · 不计入首板分</h3>${related.map(({event:e,level,reason})=>`<div class="noteLine">${linkBadge(level)} ${stars(e.stars,true)} ${e.risk?'<span class="risk">风险观察</span>':''} ${esc(e.title)}<div class="hint">${esc(reason)}</div></div>`).join('')}`:''}
     <div class="action"><button data-close>返回列表</button></div>`,true);
   updateDetail();
-  mountDaily($('trend'),s,false,data.review?dateLabel(data.target):undefined);
+  mountDaily($('trend'),s,false,data.review?dateLabel(data.target):undefined,{board:data.base,review:data.review});
  }
  const groupNames={all:'全部首板',picked:'初筛入选',confirmed:'开盘达标',win:'收盘二板',out:'未入选',broken:'触板回落',unknown:'行情待核',blocked:'风险剔除',pending:'待核实'};
  function rowHtml(s){

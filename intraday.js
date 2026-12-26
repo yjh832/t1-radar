@@ -28,7 +28,68 @@ const intraday=(()=>{
   }
   return points.length?{date:daily.date,prev,points}:null;
  }
- async function readMinute(sym,wanted,signal){
+ // Sina archives contain one header and 242 regular-session samples per day.
+ function unpack(record,wanted){
+  if(!Array.isArray(record)||record[0]!==wanted||wanted>=day())return null;
+  const [,prev,rows]=record;
+  if(!Number.isFinite(prev)||prev<=0||!Array.isArray(rows)||rows.length!==242)return null;
+  const points=[];
+  for(let i=0;i<rows.length;i++){
+   const row=rows[i];
+   if(!Array.isArray(row)||!row.every(Number.isFinite))return null;
+   const [price,mean,volume]=row;
+   if(price<0||volume<0||!Number.isFinite(volume)||!Number.isFinite(price))return null;
+   if(price===0)continue;
+   const m=i<121?570+i:780+i-121;
+   const t=String(Math.floor(m/60)).padStart(2,'0')+String(m%60).padStart(2,'0');
+   points.push({t,index:i<121?i:i-1,price,avg:mean>0?mean:null,vol:volume/100,move:(price/prev-1)*100});
+  }
+  if(points.length<2||!points.some(p=>p.vol>0)||points.at(-1).t!=='1500')return null;
+  return {date:wanted,prev,points,source:'新浪历史分时'};
+ }
+ // Only the symbol and the year/month are sent to the isolated document.
+ function archive(sym,month,signal){
+  if(signal.aborted||!/^(?:sh|sz|bj)\d{6}$/.test(sym)||!/^20\d\d(?:0[1-9]|1[0-2])$/.test(month))return Promise.resolve([]);
+  return new Promise(resolve=>{
+   const frame=document.createElement('iframe');
+   frame.hidden=true;frame.title='历史行情';frame.referrerPolicy='no-referrer';
+   frame.setAttribute('sandbox','allow-scripts');
+   frame.src='minutes.html?v=6#'+sym+'-'+month;
+   const cancel=()=>finish([]),timer=setTimeout(cancel,10000);
+   function finish(rows){
+    clearTimeout(timer);window.removeEventListener('message',receive);
+    signal.removeEventListener('abort',cancel);frame.remove();resolve(rows);
+   }
+   function receive(e){
+    if(e.source!==frame.contentWindow||e.origin!=='null')return;
+    const x=e.data;
+    if(x?.type==='minute-archive'&&x.sym===sym&&x.month===month&&Array.isArray(x.rows)&&x.rows.length<=31)finish(x.rows);
+   }
+   window.addEventListener('message',receive);
+   signal.addEventListener('abort',cancel,{once:true});
+   document.body.append(frame);
+  });
+ }
+ async function readMinute(sym,wanted,signal,cache,force){
+  if(wanted&&!force&&cache.has(wanted))return cache.get(wanted);
+  const dateAge=wanted?Date.parse(label(day()))-Date.parse(label(wanted)):0;
+  if(wanted&&dateAge>10*86400000){
+   const v=await older();
+   if(v||signal.aborted||dateAge>18*86400000)return v;
+  }
+  async function older(){
+   const rows=await archive(sym,wanted.slice(0,6),signal);
+   if(signal.aborted)return null;
+   let found=null;
+   for(const row of rows){
+    if(!Array.isArray(row)||!/^20\d{6}$/.test(row[0])||!row[0].startsWith(wanted.slice(0,6)))continue;
+    const data=unpack(row,row[0]);
+    if(!data)continue;
+    if(data.date===wanted)found=data;
+    if(!cache.has(data.date)||data.date===wanted)cache.set(data.date,data);
+   }
+   return found;
+  }
   const path=wanted?'day/query':'minute/query';
   for(const host of ['https://proxy.finance.qq.com/ifzqgtimg','https://web.ifzq.gtimg.cn']){
    if(signal.aborted)return null;
@@ -37,22 +98,37 @@ const intraday=(()=>{
    try{
     const response=await fetch(host+'/appstock/app/'+path+'?code='+sym,{credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',signal:ctl.signal});
     if(!response.ok)continue;
-    const data=parse(await response.json(),sym,wanted);
+    const json=await response.json();
+    if(signal.aborted)return null;
+    const daily=json?.data?.[sym]?.data;
+    if(Array.isArray(daily)){
+     for(const d of daily){
+      if(!/^\d{8}$/.test(d?.date)||d.date>=day())continue;
+      const item=parse(json,sym,d.date);
+      if(item)cache.set(d.date,item);
+     }
+    }
+    const data=parse(json,sym,wanted);
     if(data)return data;
+    if(Array.isArray(daily)&&daily.length&&wanted<day())break;
    }catch{}finally{signal.removeEventListener('abort',abort);clearTimeout(timer)}
   }
-  return null;
+  return wanted&&wanted<day()&&dateAge<=10*86400000&&!signal.aborted?older():null;
  }
  function mount(root,stock,offline,through,signal){
-  const wanted=through?.replaceAll('-','')||'';
+  const initial=through?.replaceAll('-','')||'';
+  let wanted=initial,job=null;
+  const cache=new Map(),sym=symbol(stock.code);
   const box=document.createElement('div');box.className='minute-box';
   root.prepend(box);
-  box.innerHTML=`<div class="minute-head"><strong>当日分时</strong><span class="minute-date"></span><button type="button" class="text minute-refresh">刷新</button></div>
+  box.innerHTML=`<div class="minute-head"><strong>当日分时</strong><span class="minute-date" aria-live="polite"></span><button type="button" class="text minute-refresh">刷新</button></div>
    <div class="minute-info"></div><div class="minute-view" role="slider" aria-label="分时走势，左右滑动或用方向键查看" tabindex="0" aria-valuemin="1" hidden></div>
    <div class="minute-caption"><span></span><span>腾讯行情</span></div>`;
   const view=box.querySelector('.minute-view'),info=box.querySelector('.minute-info'),btn=box.querySelector('button');
   const date=box.querySelector('.minute-date'),caption=box.querySelector('.minute-caption span');
-  let model=null,busy=false,selected=-1,lastRequest=0;
+  const source=box.querySelector('.minute-caption span:last-child');
+  let model=null,selected=-1,lastRequest=0;
+  const active=()=>!offline||Boolean(wanted);
   function plot(){
    if(!model||signal.aborted||!view.clientWidth)return;
    const {prev,points}=model,W=view.clientWidth,H=view.clientHeight;
@@ -111,30 +187,46 @@ const intraday=(()=>{
    };
    inspect(selected<0?points.length-1:selected);
   }
-  function message(s){
-   model=null;view.hidden=true;date.textContent=wanted?label(wanted):'';info.textContent=s;caption.textContent='';btn.textContent='重试';
+  function message(s,loading=false){
+   model=null;view.hidden=true;view.replaceChildren();
+   date.textContent=wanted?label(wanted):'';
+   info.textContent=s;caption.textContent='';source.textContent='';
+   box.querySelector('strong').textContent=wanted&&wanted<day()?'历史分时':'当日分时';
+   btn.textContent=loading?'加载中':'重试';
   }
-  async function update(){
-   if(signal.aborted||busy||document.hidden||!root.isConnected||offline)return;
-   if(!navigator.onLine){message('离线，分时暂停更新');return}
-   busy=true;btn.disabled=true;lastRequest=Date.now();
-   if(!model)info.textContent='正在读取分时走势…';
+  async function update(force=false){
+   if(signal.aborted||job||document.hidden||!root.isConnected||!active())return;
+   if(!navigator.onLine&&!cache.has(wanted)){message('离线，分时暂停更新');return}
+   const current=job=new AbortController();
+   btn.disabled=true;btn.hidden=false;lastRequest=Date.now();
+   if(!model)message('正在读取分时走势…',true);
    try{
-    const result=await readMinute(symbol(stock.code),wanted,signal);
-    if(signal.aborted)return;
-    if(!result){message(wanted?'暂无该交易日的分时数据':'分时暂不可用，请稍后重试');return}
+    const result=await readMinute(sym,wanted,current.signal,cache,force&&navigator.onLine);
+    if(signal.aborted||job!==current)return;
+    if(!result||wanted&&result.date!==wanted){
+     message(wanted?'未取到这一天的分时，可重试或切换交易日。':'分时暂不可用，请稍后重试');return;
+    }
     if(model?.date!==result.date)selected=-1;
     model=result;view.hidden=false;btn.textContent='刷新';
-    const last=result.points.at(-1),suffix=result.date===day()?'':wanted?' · 历史':' · 最近有数据';
-    date.textContent=label(result.date)+suffix;
+    const last=result.points.at(-1),past=result.date<day();
+    date.textContent=label(result.date)+(past&&!wanted?' · 最近有数据':'');
+    box.querySelector('strong').textContent=past&&wanted?'历史分时':'当日分时';
     caption.textContent='昨收 '+fixed(model.prev)+' · 数据至 '+time(last.t);
+    source.textContent=result.source||'腾讯行情';
     plot();
-   }finally{busy=false;btn.disabled=false}
+   }catch{if(job===current&&!signal.aborted)message('读取失败，请稍后重试')}
+   finally{if(job===current){job=null;btn.disabled=false}}
   }
-  if(offline){message('截图复盘没有对应的分时记录');btn.hidden=true;return}
+  function select(value){
+   const next=value?value.replaceAll('-',''):initial;
+   if(next===wanted&&(model||job))return;
+   job?.abort();job=null;selected=-1;wanted=next;
+   message('正在读取分时走势…',true);btn.disabled=false;
+   if(active())update();
+  }
   const observer=new ResizeObserver(plot);observer.observe(view);
-  btn.onclick=update;
-  const resume=()=>{if(!document.hidden)update()};
+  btn.onclick=()=>update(true);
+  const resume=()=>{if(!document.hidden&&(!model||!wanted||wanted===day()))update()};
   document.addEventListener('visibilitychange',resume);
   window.addEventListener('online',resume);window.addEventListener('offline',resume);
   const timer=setInterval(()=>{
@@ -143,11 +235,13 @@ const intraday=(()=>{
    if((period()==='盘中'||t>='11:30'&&t<'11:33'||t>='15:00'&&t<'15:04')&&Date.now()-lastRequest>=settings.rate*1000)update();
   },1000);
   signal.addEventListener('abort',()=>{
-   clearInterval(timer);observer.disconnect();
+   job?.abort();job=null;cache.clear();clearInterval(timer);observer.disconnect();
    document.removeEventListener('visibilitychange',resume);
    window.removeEventListener('online',resume);window.removeEventListener('offline',resume);
   },{once:true});
-  update();
+  if(offline){message('点选联网日 K 可查看对应日期的分时。');btn.hidden=true}
+  else update();
+  return {select};
  }
- return {mount,parse};
+ return {mount,parse,unpack};
 })();
