@@ -4,7 +4,7 @@ const $=id=>document.getElementById(id);
 if(typeof riskCheck==='undefined'){
  const unavailable=()=>({status:'unknown',reasons:[],hits:[],missing:['风险模块未载入，请刷新页面']});
  window.riskCheck={ensure:()=>{},readRisk:unavailable,assess:()=>({risk:unavailable(),current:unavailable()}),
-  brief:r=>r.missing[0],tag:()=>'待核实',badge:()=>'待核实',markup:()=>'<p>风险模块未载入，暂停入选。请刷新页面。</p>'};
+  note:()=>'',brief:r=>r.missing[0],tag:()=>'待核实',badge:()=>'待核实',markup:()=>'<p>风险模块未载入，暂停入选。请刷新页面。</p>'};
 }
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const fixed=(n,d=2)=>Number.isFinite(n)?n.toFixed(d):'--';
@@ -359,7 +359,7 @@ function matchesFor(code){
 }
 function checkWatch(force=false){
  if(replay()||document.hidden)return;
- const eventsVisible=!['#holdings','#board'].includes(location.hash);
+ const eventsVisible=!['#holdings','#board','#launch'].includes(location.hash);
  const opened=$('dialog').open&&$('stockRiskDetail')?.dataset.code;
  const signals=eventsVisible?ranked.filter(s=>s.stars>0||s.technicalScore>=70):[];
  riskCheck.ensure([...account.positions,byCode[opened],...signals],force);
@@ -382,7 +382,7 @@ function gateSignals(data){
  ranked=data.sort((a,b)=>order[a.status]-order[b.status]||b.score-a.score||a.i-b.i);
 }
 function riskMeter(s){
- if(s.allowed)return meter(s.score);
+ if(s.allowed)return riskCheck.note(s.risk)+meter(s.score);
  const r=s.risk,block=r.status==='block';
  return `<span class="risk-short rb-${block?'block':'unknown'}">${held(s.code)&&block?'持仓风险':s.status} · ${esc(r.status==='pass'?'行情待更新':riskCheck.brief(r))}</span>`;
 }
@@ -460,7 +460,7 @@ function renderPositions(){
   <span class="line"><span><span class="muted">成本</span> ${fixed(p.cost,3)} · ${pnl}</span>${ink(s.change)}</span>
   <span class="line"><span>持仓 <b>${p.shares}</b> 股 · ${s.price?'':'截图'}市值 <b>${money(value)}</b></span>${t?`<small>可用 ${t.available} 股</small>`:''}</span>
   <span class="line">支撑 ${esc(p.support||'--')}　|　压力 ${esc(p.pressure||'--')}</span>
-  ${s.allowed||replay()?'':riskMeter(s)}
+  ${replay()?'':s.allowed?riskCheck.note(s.risk):riskMeter(s)}
   <span class="line note">${esc(p.note||s.topic)}</span></button>`;
  }).join('')||empty('截图仅在本机识别，核对后保存。');
  if(!account.positions.length){$('assets').textContent='相册选图或手动录入 · 仅此浏览器保存';return}
@@ -879,7 +879,7 @@ function explain(){
  <p><b>★ 一般</b>　常规市场数据、机构观点及其他动态。同级按发布时间倒序。手动录入的事件使用你选择的星级。</p>
  <p>强关联需要报道中的公司名称与具体行为对应，例如签约、中标或投资。中关联表示事件涉及的业务环节与本地行业标签匹配。仅提到名称、同属宽泛题材或资讯源标注代码时列为弱关联。自动匹配可能遗漏或误判，请核对原文。</p>
  <p><b>三日跟踪</b>　重大事件及关联股从发布时刻起保留 72 小时，按北京时间计算，包含周末。手动新增的重大事件按录入时刻起算。事件离开最新 80 条快讯后仍可查看，到期自动退出，独立持仓与其他事件的关联不受影响。跟踪记录保存在当前浏览器。</p>
- <p>推荐、竞价通过与强关注均需先完成一进二页面所列的公告和基本面筛查。资料不全时暂不推荐。默认推荐只显示保留期内的强、中关联，风险关键词命中的事件单列。每只股票优先归入关联最强的事件，强度相同时比较事件等级、时间。同一事件先按关联强度，再按盘面观察评分排列。点开单个事件可看全部关联。事件重要性和关联强度均不代表股价方向。</p>
+ <p>推荐、竞价通过与强关注均需先完成一进二页面所列的公告和基本面筛查。财报亏损和预亏只作提示，资料不全时暂不推荐。默认推荐只显示保留期内的强、中关联，风险关键词命中的事件单列。每只股票优先归入关联最强的事件，强度相同时比较事件等级、时间。同一事件先按关联强度，再按盘面观察评分排列。点开单个事件可看全部关联。事件重要性和关联强度均不代表股价方向。</p>
  <p>候选股票来自本地关注池、持仓、手动记录和快讯关联的 A 股代码，常规池上限 100 只，三日跟踪标的额外保留。仅有题材联系不等于参与具体项目。</p>
  <h3>竞价观察</h3><p>北京时间工作日 09:15–09:25 使用买一价作参考，其余时段使用行情源的开盘价，均相对昨收计算。交易时段按工作日估算，以行情日期为准。量比和换手取当时的行情快照，无法反推历史竞价金额。</p>
  <p>默认通过条件为高开 ${settings.low}%–${settings.high}%、量比 ≥ ${settings.ratio}、至少两只同题材股票高开 2% 及以上、关联事件 ≥ 2 星，且有成交。高开 1%–7% 并有事件或板块联动的其余股票列入观察。</p>
@@ -966,6 +966,8 @@ function mountDaily(root,stock,offline,through){
  </div>
  <div class="k-body"></div>`;
  const body=root.querySelector('.k-body');
+ root.setAttribute('aria-label','当日分时与日 K 线');
+ if(typeof intraday!=='undefined')intraday.mount(root,stock,offline,through,request.signal);
  for(const el of root.querySelectorAll('[data-days]')){
   el.onclick=()=>{
    chartRange=Number(el.dataset.days);save('klineRange',chartRange);
@@ -1330,7 +1332,7 @@ $('dialog').addEventListener('click',e=>{
 document.addEventListener('risk-updated',()=>{
  if(replay())return;
  gateSignals(ranked);renderPositions();updateStockRisk();
- if(!['#board','#holdings'].includes(location.hash)){renderAuction();renderPool()}
+ if(!['#board','#holdings','#launch'].includes(location.hash)){renderAuction();renderPool()}
 });
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshRiskViews(true)});
 window.addEventListener('pageshow',e=>{if(e.persisted)refreshRiskViews(true)});

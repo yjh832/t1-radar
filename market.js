@@ -55,14 +55,33 @@ const liveMarket=(()=>{
   const complete=rows.some(n=>n.stamp<=cutoff);
   return {rows:rows.filter(n=>n.stamp>cutoff),cursor:!complete&&/^\d{13,22}$/.test(next)&&next!==cursor?next:'',complete};
  }
+
+ async function eastDaily(code,count){
+  const sec=code==='index'?'1.000001':(sym(code).startsWith('sh')?'1.':'0.')+code;
+  const payload=await request('https://push2his.eastmoney.com/api/qt/stock/kline/get?secid='+sec+
+   '&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61&klt=101&fqt=1&end=20500101&lmt='+count);
+  const d=payload?.data;
+  if(payload?.rc!==0||d?.code!==sec.slice(2)||Number(d.market)!==+sec[0]||!Array.isArray(d.klines))throw Error('日线不可用');
+  return {arr:d.klines.map(line=>line.split(',')),source:'东方财富 · 前复权'};
+ }
+ async function qqDaily(code,count,base='https://proxy.finance.qq.com/ifzqgtimg'){
+  const key=sym(code);
+  const payload=await request(base+'/appstock/app/fqkline/get?param='+key+',day,,,'+count+',qfq');
+  const obj=payload.data[key],arr=obj.qfqday||obj.day;
+  return {arr,source:obj.qfqday?'腾讯 · 前复权':'腾讯 · 日线原价'};
+ }
  function series(code,count=520){
   return memo('k'+code+':'+count,code==='index'?45000:90000,async()=>{
-   const key=sym(code);
-   const payload=await request('https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param='+key+',day,,,'+count+',qfq');
-   const obj=payload.data[key],arr=obj.qfqday||obj.day;
-   const rows=arr.filter(r=>/^\d{4}-\d\d-\d\d$/.test(r[0])&&r.length>=6).map(r=>[r[0],...r.slice(1,6).map(num)]).filter(r=>r.slice(1).every(Number.isFinite));
-   if(!rows.length)throw Error('日线缺失');
-   return {rows,source:obj.qfqday?'腾讯 · 前复权':'腾讯 · 日线原价'};
+   const feeds=[qqDaily,eastDaily,(code,count)=>qqDaily(code,count,'https://web.ifzq.gtimg.cn')];
+   for(const sourceFn of feeds){
+    try{
+     const {arr,source}=await sourceFn(code,count);
+     const rows=arr.filter(r=>/^\d{4}-\d\d-\d\d$/.test(r[0])&&r.length>=6).map(r=>[r[0],...r.slice(1,6).map(num)]).filter(r=>r.slice(1).every(Number.isFinite));
+     if(!rows.length)throw Error('日线缺失');
+     return {rows,source};
+    }catch{}
+   }
+   throw Error('日线暂时不可用');
   });
  }
  const sessionDays=async()=> (await series('index',12)).rows.map(r=>r[0]);
@@ -163,6 +182,7 @@ const liveMarket=(()=>{
   if(codes.length>100||!codes.every(c=>/^[036489]\d{5}$/.test(c)))throw Error('无效的证券代码');
   if(path==='quotes')return quotes(codes,signal);
   if(path==='daily')return series(codes[0]);
+  if(path==='scan-bars')return series(codes[0],135);
   if(path==='recent-bars')return (await series(codes[0],12)).rows;
   throw Error('数据源不可用');
  };

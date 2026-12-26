@@ -22,11 +22,11 @@ const riskCheck=(()=>{
  }
  const noticeRules=[
   ['风险警示或退市事项',/风险警示|退市风险|可能.{0,10}退市|终止上市|强制退市|退市整理|暂停上市|撤销上市|面值退市/],
-  ['监管立案或处罚',/立案(?:告知|通知|调查|决定|书)|被.{0,24}立案|涉嫌.{0,16}违法|行政处罚|证监.{0,15}调查|调查通知书|市场禁入|刑事拘留|留置调查|财务造假|虚假记载/],
+  ['监管立案或处罚',/立案(?:告知|通知|调查|决定|书)|证监.{0,18}立案|被.{0,24}立案|涉嫌.{0,16}违法|行政处罚|证监.{0,15}调查|调查通知书|市场禁入|刑事拘留|留置调查|财务造假|虚假记载/],
   ['审计或信披异常',/非标准.{0,10}审计|非标意见|保留意见|否定意见|无法表示意见|持续经营.{0,12}不确定性|内部控制.{0,12}(?:重大缺陷|失效)|会计差错更正|财务造假|无法.{0,12}披露.{0,8}(?:年度|半年度|季度)报告|未能按期披露|延期披露.{0,8}(?:年度|半年度|季度)报告/],
   ['资金占用或违规担保',/违规担保|违规对外担保|非经营性资金占用.{0,10}(?:整改|清偿|归还)|资金被占用|占用公司资金|控股股东.{0,8}违规占用/],
   ['偿债或经营异常',/破产(?:重整|清算|申请)|被申请.{0,6}重整|预重整|债务逾期|债券违约|主要银行账户.{0,8}冻结|主要资产.{0,10}查封|主要业务.{0,6}停顿|全面停产/],
-  ['业绩风险',/业绩预亏|年度预亏|预计亏损|业绩预告.{0,8}亏损|预计净资产为负/],
+  ['净资产风险',/(?:预计|期末|审计后).{0,12}净资产.{0,8}(?:为负|小于零|低于零)/],
   ['近期停牌事项',/停牌|暂停交易/,10]
  ];
  function evidence(r,cut){
@@ -36,6 +36,8 @@ const riskCheck=(()=>{
    if(days&&t.slice(0,10)<shift(cut,-days))continue;
    if(pattern.test(title.replace(/无保留意见/g,'无保留结论')))return {reason,title,at:t,id:r.art_code};
   }
+  if(/预亏|预计.{0,8}亏损|业绩预告.{0,10}亏损|预计.{0,5}续亏|业绩续亏|业绩首亏/.test(title))
+   return {reason:'预亏公告',title,at:t,id:r.art_code,advisory:true};
   return null;
  }
  const fieldNames='SECURITY_CODE,SECURITY_NAME_ABBR,REPORT_DATE,NOTICE_DATE,UPDATE_DATE,REPORT_DATE_NAME,BPS,PARENTNETPROFIT,KCFJCXSYJLR,TOTALOPERATEREVE,PARENTNETPROFITTZ,MGJYXJJE,ZCFZL';
@@ -47,7 +49,7 @@ const riskCheck=(()=>{
   const year=+cut.slice(0,4),md=cut.slice(5,10);
   const due=md>='11-01'?year+'-09-30':md>='09-01'?year+'-06-30':md>='05-01'?year+'-03-31':(year-1)+'-09-30';
   const minAnnual=(md>='05-01'?year-1:year-2)+'-12-31';
-  const reasons=[],missing=[];
+  const reasons=[],missing=[],warnings=[];
   if(!last||last.REPORT_DATE.slice(0,10)<due)missing.push('最新定期报告缺失或过期');
   if(!annual||annual.REPORT_DATE.slice(0,10)<minAnnual)missing.push('年报缺失或过期');
   for(const r of [...new Set([last,annual])]){
@@ -56,16 +58,16 @@ const riskCheck=(()=>{
    if(String(r.UPDATE_DATE||'').slice(0,10)>cut.slice(0,10))missing.push(label+'存在截止日后的更新，原数据待核');
    if(![r.BPS,r.PARENTNETPROFIT,r.KCFJCXSYJLR,r.TOTALOPERATEREVE].every(num))missing.push(label+'关键财务指标不全');
    if(num(r.BPS)&&r.BPS<=0)reasons.push(label+'每股净资产非正');
-   if(num(r.PARENTNETPROFIT)&&r.PARENTNETPROFIT<=0)reasons.push(label+'归母净利润非正');
-   if(num(r.KCFJCXSYJLR)&&r.KCFJCXSYJLR<=0)reasons.push(label+'扣非净利润非正');
+   if(num(r.PARENTNETPROFIT)&&r.PARENTNETPROFIT<=0)warnings.push(label+(r.PARENTNETPROFIT<0?'归母亏损':'归母净利润为零'));
+   if(num(r.KCFJCXSYJLR)&&r.KCFJCXSYJLR<=0)warnings.push(label+(r.KCFJCXSYJLR<0?'扣非亏损':'扣非净利润为零'));
    if(num(r.TOTALOPERATEREVE)&&r.TOTALOPERATEREVE<=0)reasons.push(label+'营业收入非正');
   }
   if(last){
-   if(![last.MGJYXJJE,last.PARENTNETPROFITTZ].every(num))missing.push('经营现金流或利润增速缺失');
-   if(num(last.PARENTNETPROFITTZ)&&last.PARENTNETPROFITTZ<=-50&&last.MGJYXJJE<0)
-    reasons.push('归母净利润同比下降至少 50%，经营现金流为负');
+   if(![last.MGJYXJJE,last.PARENTNETPROFITTZ].every(num))warnings.push('经营现金流或利润增速缺失');
+   if(num(last.PARENTNETPROFITTZ)&&last.PARENTNETPROFITTZ<=-50&&num(last.MGJYXJJE)&&last.MGJYXJJE<0)
+    warnings.push('归母净利润同比下降至少 50%，经营现金流为负');
   }
-  return {last,annual,reasons,missing};
+  return {last,annual,reasons,missing,warnings};
  }
  function judge({code,name,liveName,at,cut,notices,financial,quoteOk,complete}){
   const info=assessFinancial(financial||[],cut||at);
@@ -76,7 +78,8 @@ const riskCheck=(()=>{
   for(const [reason] of noticeRules)if(hits.some(h=>h.reason===reason))reasons.push(reason);
   if(!complete)missing.push('近一年公告未核全');
   reasons.push(...info.reasons);missing.push(...info.missing);
-  return {code,at,cut,reasons,hits,missing,last:info.last,annual:info.annual,
+  const warnings=[...new Set([...info.warnings,...hits.filter(h=>h.advisory).map(h=>h.reason)])];
+  return {code,at,cut,reasons,hits,warnings,missing,last:info.last,annual:info.annual,
    status:reasons.length?'block':missing.length?'unknown':'pass'};
  }
  async function json(url){
@@ -214,23 +217,32 @@ const riskCheck=(()=>{
   if(fresh.length)notify();
   pump();await Promise.all(waits);
  }
- const tag=r=>r.status==='pass'?'未命中':r.status==='block'?'风险剔除':'待核实';
+ function note(r){
+  if(!r?.warnings?.length)return '';
+  const loss=r.warnings.some(w=>/亏损/.test(w)),forecast=r.warnings.includes('预亏公告');
+  const label=loss?'财报亏损':forecast?'预亏公告':'财务提示';
+  return `<span class="earn-note" title="${esc(r.warnings.join('、'))}">${label} · 仅提示</span>`;
+ }
+ const tag=r=>r.status==='pass'?'未命中剔除条件':r.status==='block'?'风险剔除':'待核实';
  const brief=r=>r.reasons[0]||r.missing[0]||'未命中筛查规则';
  const badge=r=>`<span class="risk-badge rb-${r.status}">${tag(r)}</span>`;
  const yuan=v=>!num(v)?'—':Math.abs(v)>=1e8?fixed(v/1e8)+' 亿':fixed(v/1e4)+' 万';
  function markup(r){
   const f=r.last,y=r.annual,openUrl='https://data.eastmoney.com/notices/stock/'+r.code+'.html';
   const ids=new Set();
-  const links=r.hits.filter(h=>!ids.has(h.reason)&&ids.add(h.reason))
+  const links=r.hits.filter(h=>!h.advisory&&!ids.has(h.reason)&&ids.add(h.reason))
    .sort((a,b)=>r.reasons.indexOf(a.reason)-r.reasons.indexOf(b.reason)).slice(0,4);
+  const advisory=r.hits.find(h=>h.advisory);
+  if(advisory)links.push(advisory);
   const caseNotice=r.hits.find(h=>/立案/.test(h.title));
   if(caseNotice&&!links.includes(caseNotice))links.push(caseNotice);
   return `<div class="risk-detail rb-${r.status}"><div class="line"><strong>${r.cut?'开盘前已披露的信息':'当前基本面与公告'}</strong> ${badge(r)}</div>
     <p>${esc([...r.reasons,...r.missing].join('。')||'近一年公告标题及财报未命中当前剔除条件。仍需核实最新公告。')}</p>
+    ${r.warnings?.length?`<div class="earn-box">${note(r)}<div>${esc(r.warnings.join('、'))}。不扣分，不影响筛选。</div></div>`:''}
     ${links.map(h=>`<a target="_blank" rel="noopener noreferrer" href="https://pdf.dfcfw.com/pdf/H2_${h.id}_1.pdf">${h.at.slice(0,10)} · ${esc(h.title)} ↗</a>`).join('')}
     ${f?`<p>${esc(f.REPORT_DATE_NAME)} · 营收 ${yuan(f.TOTALOPERATEREVE)} · 归母净利润 ${yuan(f.PARENTNETPROFIT)}（同比 ${pct(f.PARENTNETPROFITTZ)}） · 扣非 ${yuan(f.KCFJCXSYJLR)} · 每股净资产 ${fixed(f.BPS)} 元 · 每股经营现金流 ${fixed(f.MGJYXJJE)} 元</p>`:''}
     ${y&&y!==f?`<p>${esc(y.REPORT_DATE_NAME)} · 归母净利润 ${yuan(y.PARENTNETPROFIT)} · 扣非 ${yuan(y.KCFJCXSYJLR)} · 每股净资产 ${fixed(y.BPS)} 元</p>`:''}
     <small>${r.cut?'复盘截止 '+r.cut:r.at?'核查于 '+r.at:'数据未齐'}　<a target="_blank" rel="noopener noreferrer" href="${openUrl}">查公司公告 ↗</a></small></div>`;
  }
- return {ensure,assess,readRisk,judge,brief,badge,tag,markup,st};
+ return {ensure,assess,readRisk,judge,brief,badge,tag,markup,st,note};
 })();

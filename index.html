@@ -7,20 +7,23 @@
 <meta name="referrer" content="no-referrer">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="T-1 雷达">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://np-anotice-stock.eastmoney.com https://datacenter-web.eastmoney.com https://qt.gtimg.cn https://web.ifzq.gtimg.cn https://np-listapi.eastmoney.com https://push2ex.eastmoney.com; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://proxy.finance.qq.com https://push2his.eastmoney.com https://np-anotice-stock.eastmoney.com https://datacenter-web.eastmoney.com https://qt.gtimg.cn https://web.ifzq.gtimg.cn https://np-listapi.eastmoney.com https://push2ex.eastmoney.com; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>T-1 事件雷达</title>
 <link rel="icon" href="icon.svg">
-<link rel="stylesheet" href="style.css?v=3">
-<link rel="stylesheet" href="board.css?v=3">
-<link rel="stylesheet" href="mobile.css?v=3">
-<script src="market.js?v=3" defer></script>
-<script src="recognition.js?v=3" defer></script>
-<script src="seed.js?v=3"  defer></script>
-<script src="risk.js?v=3" defer></script>
-<script src="app.js?v=3" defer></script>
-<script src="board.js?v=3" defer></script>
-<script src="portfolio.js?v=3" defer></script>
-<script src="mobile.js?v=3" defer></script>
+<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="board.css?v=4">
+<link rel="stylesheet" href="mobile.css?v=4">
+<script src="market.js?v=4" defer></script>
+<script src="recognition.js?v=4" defer></script>
+<link rel="stylesheet" href="launch.css?v=4">
+<script src="seed.js?v=4"  defer></script>
+<script src="risk.js?v=4" defer></script>
+<script src="intraday.js?v=4" defer></script>
+<script src="app.js?v=4" defer></script>
+<script src="board.js?v=4" defer></script>
+<script src="launch.js?v=4" defer></script>
+<script src="portfolio.js?v=4" defer></script>
+<script src="mobile.js?v=4" defer></script>
 </head>
 <body>
 <header>
@@ -61,6 +64,7 @@
     <div class="board-top">
       <div class="board-title"><h2>一进二选股</h2><span id="boardDate"></span></div>
       <div class="board-switch" role="group" aria-label="交易阶段">
+        <a href="#launch" class="scan-link">首板低位发掘</a>
         <button data-view="next" aria-pressed="true">最新候选</button>
         <button data-view="review" aria-pressed="false">上日复盘</button>
       </div>
@@ -84,6 +88,31 @@
       </div>
       <div id="boardFoot"></div>
     </div>
+  </section>
+  <section id="launch" hidden aria-label="首板低位发掘">
+    <div class="launch-head">
+      <div class="board-title"><h2>首板低位发掘</h2><span id="launchDate"></span></div>
+      <div class="board-switch" role="group" aria-label="交易阶段">
+        <a class="scan-link" href="#launch" aria-current="page">首板低位发掘</a>
+        <a class="scan-link" href="#board">最新候选</a>
+        <a class="scan-link" href="#board" id="launchReview">上日复盘</a>
+      </div>
+      <div class="board-actions">
+        <select id="launchScope" aria-label="发掘范围"><option value="main">沪深主板</option><option value="growth">创业板与科创板</option><option value="all">沪深 A 股</option></select>
+        <button id="launchHelp">筛选说明</button><button id="launchEdit" class="accent">调整条件</button>
+      </div>
+    </div>
+    <div id="launchRules"></div>
+    <div id="launchStatus" role="status" aria-live="polite"></div>
+    <div id="launchBody" hidden>
+      <div class="line launch-sub"><h3>近期主线</h3><small>行业涨停家数 · 从左到右近 5 个交易日</small></div>
+      <div id="launchLines" role="group" aria-label="筛选行业主线"></div>
+      <div id="launchTabs" role="group" aria-label="启动阶段"></div>
+      <div class="line launch-sub"><h3 id="launchCount"></h3><input type="search" id="launchQuery" placeholder="股票、代码或行业" aria-label="搜索低位股"></div>
+      <div id="launchList"></div>
+      <div id="launchFoot"></div>
+    </div>
+    <p class="launch-fine">未触板的股票可能回落，封板也不保证成交。财报亏损只提示，立案等重大风险剔除。</p>
   </section>
   <section id="portfolio" aria-label="持仓优化" hidden><div id="holdHome"></div><div id="insights"></div></section>
   <footer><span id="footSource">腾讯行情 · 东方财富快讯 · 北京时间</span><button class="text" id="explain">数据与评分说明</button></footer>

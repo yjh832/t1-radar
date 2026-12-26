@@ -79,7 +79,7 @@
      <span class="${['初筛入选','开盘达标'].includes(d.state)?'category':'pill reject'}">${d.state}</span></div>
     <div class="coach-bar"><i style="width:${Math.min(100,weight(i)||0)}%"></i></div>
     <small>占总资产 ${valid?fixed(weight(i),1)+'%':'—'}　${esc(d.why)}</small>
-    ${d.risk.status!=='pass'?riskCheck.markup(d.risk):'<small>基本面与公告未命中剔除条件 · 点股票看详情</small>'}
+    ${d.risk.status!=='pass'||d.risk.warnings?.length?riskCheck.markup(d.risk):'<small>未命中重大风险剔除条件 · 点股票看详情</small>'}
     ${d.risk.status==='block'&&valid?`<p>按该持仓市值估算，每变动 1% 约影响 ${money(values[i]*0.01)} 元，未计费用。</p>`:''}
     <p>${esc(d.tip)}</p>${d.previous?`<div class="coach-prev">${esc(d.previous)}</div>`:''}
     <button class="text coach-log" data-journal="${p.code}">记录一笔交易 →</button>
@@ -155,9 +155,9 @@
  }
  function activate(){
   const active=location.hash==='#holdings';
-  box.hidden=!active;dashboard.hidden=active||location.hash==='#board';
+  box.hidden=!active;dashboard.hidden=active||['#board','#launch'].includes(location.hash);
   $('holdLink').setAttribute('aria-current',active?'page':'false');
-  $('radarLink').setAttribute('aria-current',!active&&location.hash!=='#board'?'page':'false');
+  $('radarLink').setAttribute('aria-current',!active&&!['#board','#launch'].includes(location.hash)?'page':'false');
   clearInterval(timer);request?.abort();request=null;
   if(active){
    $('holdHome').append(hold);

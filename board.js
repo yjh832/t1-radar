@@ -70,7 +70,7 @@ const firstBoard = (()=>{
  function showRules(){
   $('boardRules').innerHTML=`<b>技术条件</b> 首板 ≥ ${rules.minScore} 分 · 开板 ≤ ${rules.maxBreaks} 次 · 成交 ≥ ${rules.minAmount} 亿 · 封成比 ≥ ${rules.minSeal}%${rules.skipLocked?' · 排除竞价封死':''}
    <span><b>次日</b> 开盘涨幅 ${gapLabel()}</span>
-   <span><b>必查</b> 近一年公告、年报与最新财报。风险项或资料不全均不入选。</span>`;
+   <span><b>必查</b> 近一年公告、年报与最新财报。亏损仅提示，重大风险剔除，资料不全待核实。</span>`;
  }
  function edit(){
   modal('一进二 · 调整条件',`<form id="boardForm">
@@ -109,11 +109,11 @@ const firstBoard = (()=>{
    ].map(([k,v])=>`<div><b>${k}</b><span>${v}</span></div>`).join('')}</div>
    <p class="hint">每项从最高分开始取首个符合的档位，其余为 0。缺少必要数据时不计分、不入选。初筛需同时满足分数与所有附加条件，按是否入选、得分、首封时间排序。条件按原始数值比较，列表数字经四舍五入。</p>
    <h3>第二步　核对公告与基本面</h3>
-   <p>技术达标后核查近 365 天公告标题。命中风险警示、监管立案或处罚、审计异常、会计差错更正、违规担保、偿债异常、预亏、近 10 天停牌等信号时剔除。已整改或涉及关联方的公告也可能命中，请点开股票核对原文。</p>
-   <p>最近年报和最新定期报告均要求每股净资产、归母净利润、扣非净利润和营业收入为正。最近一期归母净利润同比下滑至少 50% 且每股经营现金流为负，也会剔除。这些是保守筛选条件，与交易所实施风险警示的认定标准有别。</p>
+   <p>技术达标后核查近 365 天公告标题。命中风险警示、监管立案或处罚、审计异常、会计差错更正、违规担保、偿债异常、预计净资产为负、近 10 天停牌等信号时剔除。已整改或涉及关联方的公告也可能命中，请点开股票核对原文。</p>
+   <p>归母亏损、扣非亏损、业绩预亏、利润大降且经营现金流为负均只作提示，不影响入选、技术分和排序。最近年报和最新定期报告仍要求每股净资产和营业收入为正。这些是保守筛选条件，与交易所实施风险警示的认定标准有别。</p>
    <p>缺少公告、财报或当前有效报价时暂停入选。前台约每 3 分钟重查公告，收盘后继续检查。上日复盘按次日 09:25 前已展示的公告和已披露财报重算，另列当前风险。财报只有披露日期，可能事后修订。标题筛查有遗漏和误判，也无法预知尚未披露的事项。</p>
    <h3>第三步　次日看开盘</h3>
-   <p>仅对初筛入选股检查次日开盘涨幅是否在 ${gapLabel()} 之间，含端点。北京时间 09:25 后以有成交的开盘报价为准。复盘缺少对应日期报价时按腾讯日线补取。次日行情和当前快讯不参与首板打分。</p>
+   <p>仅对初筛入选股检查次日开盘涨幅是否在 ${gapLabel()} 之间，含端点。北京时间 09:25 后以有成交的开盘报价为准。复盘缺少对应日期报价时按东方财富或腾讯日线补取。次日行情和当前快讯不参与首板打分。</p>
    <h3>第四步　收盘核对晋级</h3>
    <p>盘中按实际涨停价区分封板与开板，收盘后以上日复盘中下一交易日连板数为 2 确认晋级。触板后未封住另列。无有效开盘数据的个股不计入开盘达标，结果缺失或冲突时单列待核实。</p>
    <p class="hint">复盘按当前条件重算最近一对已收盘交易日。评分是经验规则，不能解读为晋级概率。单日统计不代表收益，未考虑成交可行性、费用或滑点。</p>
@@ -130,7 +130,7 @@ const firstBoard = (()=>{
   $('boardDecision').className=s.picked?'board-cyan':'muted';
   $('boardDecision').textContent=`技术 ${s.score??'—'} 分 · ${s.picked?'初筛入选':'未入选'}`;
   const current=data.review&&s.current.status!=='pass'?riskCheck.markup(s.current):'';
-  const verdict=`<div class="rule">${s.picked?'技术达标，未命中风险规则':esc(s.reasons.join('，'))}。${s.confirmed?'复核开盘幅度也达标。':''}</div>`;
+  const verdict=`<div class="rule">${s.picked?'技术达标，未命中重大风险剔除条件':esc(s.reasons.join('，'))}。${s.confirmed?'复核开盘幅度也达标。':''}</div>`;
   const html=verdict+riskCheck.markup(s.risk)+current;
   if(box.lastView!==html){box.innerHTML=html;box.lastView=html}
  }
@@ -167,7 +167,7 @@ const firstBoard = (()=>{
    <td><button class="board-ticker" aria-label="${esc(s.name)} ${s.code} 详情与日 K 线">${esc(s.name)}<small>${s.code}${held(s.code)?' · 持仓':''}</small></button></td>
    <td data-col="首板分"><div class="board-score"><b>${score}</b><span><i style="width:${s.score||0}%"></i></span></div></td>
    <td data-col="初筛"><span class="board-pick" title="${esc(s.reasons.join('，'))}">${flagged?riskCheck.badge(s.risk):s.picked?'入选':'未入选'}</span>
-    ${reason?`<small class="risk-short rb-${s.risk.status}">${esc(reason)}</small>`:''}${later?'<small class="risk-short rb-block">当前有风险</small>':''}</td>
+    ${riskCheck.note(s.risk)}${reason?`<small class="risk-short rb-${s.risk.status}">${esc(reason)}</small>`:''}${later?'<small class="risk-short rb-block">当前有风险</small>':''}</td>
    <td data-col="行业 · 涨停"><span>${esc(s.sector||'—')} <small>${s.peers||'—'} 只</small></span></td>
    <td data-col="首封 / 末封">${hhmm(s.first)}<small>${hhmm(s.last)}</small></td>
    <td data-col="开板">${s.breaks==null?'—':s.breaks+' 次'}</td>
@@ -308,7 +308,13 @@ const firstBoard = (()=>{
  }
  function activate(){
   cancel();
-  const active=location.hash==='#board';
+  const active=location.hash==='#board',launch=location.hash==='#launch';
+  if(launch){
+   panel.hidden=true;$('eventDashboard').hidden=true;
+   $('boardLink').setAttribute('aria-current','page');
+   $('radarLink').setAttribute('aria-current','false');
+   return;
+  }
   panel.hidden=!active;$('eventDashboard').hidden=active||location.hash==='#holdings';
   $('footSource').textContent=active?'东方财富涨停池、公告及财报 · 腾讯行情 · 北京时间':'腾讯行情 · 东方财富快讯 · 北京时间';
   $('explain').textContent=active?'一进二评分说明':'数据与评分说明';
@@ -316,6 +322,11 @@ const firstBoard = (()=>{
   $('boardLink').setAttribute('aria-current',active?'page':'false');
   $('radarLink').setAttribute('aria-current',active?'false':'page');
   if(!active)return;
+  if(panel.dataset.returnView){
+   const view=panel.dataset.returnView;delete panel.dataset.returnView;
+   if(mode!==view){mode=view;reset()}
+   for(const b of panel.querySelectorAll('[data-view]'))b.setAttribute('aria-pressed',b.dataset.view===mode);
+  }
   if(replay())reset();
   if(data&&!data.review&&data.saved&&Date.now()-localTime(data.saved)>180000)data.stale=true;
   showRules();render();update();
