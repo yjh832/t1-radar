@@ -26,10 +26,11 @@ const lowScan=(()=>{
   if(cache.size>460)cache.delete(cache.keys().next().value);
   cache.set(id,value);return value;
  }
- async function pool(day,kind,anchor,signal){
+ async function pool(day,kind,anchor,signal,retry=0){
   const id=[anchor,kind,day].join(':');
   if(day!==anchor&&cache.has(id))return cache.get(id);
-  const url=`https://push2ex.eastmoney.com/getTopic${kind}Pool?ut=7eea3edcaed734bea9cbfc24409ed989&dpt=wz.ztzt&Pageindex=0&pagesize=1000&sort=${kind==='QS'?'zdp%3Adesc':'fbt%3Aasc'}&date=${day}`;
+  const sort=retry===1?'zdp%3Aasc':retry===2?'amount%3Adesc':kind==='QS'?'zdp%3Adesc':'fbt%3Aasc';
+  const url=`https://push2ex.eastmoney.com/getTopic${kind}Pool?ut=7eea3edcaed734bea9cbfc24409ed989&dpt=wz.ztzt&Pageindex=0&pagesize=1000&sort=${sort}&date=${day}`;
   const raw=await request(url,signal),d=raw?.data;
   if(raw?.rc!==0||String(d?.qdate)!==anchor||!Array.isArray(d?.pool)||d.tc!==d.pool.length||new Set(d.pool.map(x=>x.c)).size!==d.tc)throw Error('交易日或数据条数不一致');
   const items=[];
@@ -41,6 +42,7 @@ const lowScan=(()=>{
    const first=String(x.fbt||'').padStart(6,'0');
    items.push({code:x.c,name:x.n,sector,kind,board:x.lbc,first:/^\d{6}$/.test(first)&&first>='092500'&&first<='150000'?first:'',breaks:x.zbc});
   }
+  items.sort((a,b)=>a.code.localeCompare(b.code));
   return day===anchor?items:remember(id,items);
  }
  async function mapLimited(items,n,signal,fn){
@@ -97,7 +99,7 @@ const lowScan=(()=>{
   const route=typeof liveMarket==='function'?'scan-bars':'daily';
   const data=await query(route+'?codes='+code+'&info=1',{signal});
   const h=history(data.rows,date,prev);
-  return h?remember(id,h):null;
+  return h?remember(id,{...h,priceBasis:data.source||''}):null;
  }
  function phase(date){
   const instant=now(),today=key(instant.slice(0,10)),t=instant.slice(11,16);
@@ -142,10 +144,11 @@ const lowScan=(()=>{
   const boardJobs=days.slice(0,6).map(d=>[d,'ZT']);
   const extraJobs=days.slice(0,5).flatMap(d=>[[d,'QS'],[d,'ZB']]);
   const groups=await mapLimited([...boardJobs,...extraJobs],3,signal,async ([d,k])=>{
-   try{return await pool(d,k,date,signal)}catch(e){
-    if(signal.aborted)throw e;
-    await new Promise(resolve=>setTimeout(resolve,600));
-    return pool(d,k,date,signal);
+   for(let attempt=0;attempt<3;attempt++){
+    try{return await pool(d,k,date,signal,attempt)}catch(e){
+     if(signal.aborted||attempt===2)throw e;
+     await new Promise(resolve=>setTimeout(resolve,500*(attempt+1)));
+    }
    }
   });
   const boards=groups.slice(0,6),extra=groups.slice(6);
@@ -280,6 +283,7 @@ const lowScan=(()=>{
   const html=`<div class="line"><b>${esc(s.sector)} · ${briefState(s)}</b><span>${fixed(s.price)}　${ink(s.change)}</span></div>
    <p>${iso(model.date)} ${stamp(s.stamp.slice(8))}　${s.first?'首次触板 '+stamp(s.first):'日内最高 '+fixed(s.high)}　${s.group==='other'?esc(s.fails.join('、')):titles[s.group]}</p>
    <div class="factset">${facts.map(x=>metric(...x)).join('')}</div>
+   <p>${esc(s.priceBasis)}${/不复权|日线原价/.test(s.priceBasis)?' · 除权除息可能影响低位判断':''}</p>
    <p>${esc(s.line.name)}近 5 日有 ${s.line.days} 天出现涨停，共 ${s.line.distinct} 只不同股票。样本中当日涨幅至少 3% 的有 ${s.line.moving} 只。</p>
    <div class="scan-counts">${model.days.map((d,i)=>`<div>${iso(d).slice(5)}<b>${s.line.counts[i]} 家</b></div>`).reverse().join('')}</div>
    ${riskCheck.markup(s.risk)}`;
@@ -311,7 +315,8 @@ const lowScan=(()=>{
   if(lines.last!==lineHtml){lines.innerHTML=lineHtml;lines.scrollLeft=left;lines.last=lineHtml}
   $('launchDate').textContent=iso(model.date)+' · '+({live:'盘中扫描',lunch:'午间快照',close:'收盘观察'})[model.state];
   if(!job)status.textContent=`${model.checked.slice(11)} 核对 · 样本 ${model.seen} 只 · ${model.state==='close'?'休市数据':settings.rate?'前台每 '+settings.rate+' 秒检查':'手动刷新'}${model.partial?' · 部分历史池缺失':''}`;
-  $('launchFoot').textContent=`近 5 日强势股、炸板股和当日涨停股合并去重。前 5 日涨停或连板排除 ${model.repeat} 只，一字封死排除 ${model.locked} 只，行情或历史不足 ${model.invalid} 只。折线截至昨收。${model.state==='close'?'收盘结果不能还原盘中首次信号。':''}`;
+  const rawCount=model.rows.filter(s=>/不复权|日线原价/.test(s.priceBasis)).length;
+  $('launchFoot').textContent=`近 5 日强势股、炸板股和当日涨停股合并去重。前 5 日涨停或连板排除 ${model.repeat} 只，一字封死排除 ${model.locked} 只，行情或历史不足 ${model.invalid} 只。折线截至昨收。${rawCount?rawCount+' 只使用不复权日线，除权除息可能影响位置和涨幅。':''}${model.state==='close'?'收盘结果不能还原盘中首次信号。':''}`;
   body.hidden=false;list();detailUpdate();
  }
  function fail(text){

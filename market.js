@@ -70,16 +70,28 @@ const liveMarket=(()=>{
   const obj=payload.data[key],arr=obj.qfqday||obj.day;
   return {arr,source:obj.qfqday?'腾讯 · 前复权':'腾讯 · 日线原价'};
  }
+ async function rawDaily(code,count,host='https://proxy.finance.qq.com/ifzqgtimg'){
+  const key=sym(code);
+  const payload=await request(host+'/appstock/app/kline/kline?param='+key+',day,,,'+count+',');
+  return {arr:payload.data[key].day,source:'腾讯 · 不复权'};
+ }
+ const rawFeeds=[rawDaily,(code,count)=>rawDaily(code,count,'https://web.ifzq.gtimg.cn')];
+ const adjustedFeeds=[qqDaily,eastDaily,(code,count)=>qqDaily(code,count,'https://web.ifzq.gtimg.cn')];
+ // Avoid retrying an unavailable feed for every stock during the same scan.
+ const retryAfter=new Map();
  function series(code,count=520){
   return memo('k'+code+':'+count,code==='index'?45000:90000,async()=>{
-   const feeds=[qqDaily,eastDaily,(code,count)=>qqDaily(code,count,'https://web.ifzq.gtimg.cn')];
-   for(const sourceFn of feeds){
+   const feeds=code==='index'?[...rawFeeds,...adjustedFeeds]:[...adjustedFeeds,...rawFeeds];
+   const ready=feeds.filter(fn=>(retryAfter.get(fn)||0)<=Date.now());
+   const order=ready.concat(feeds.filter(fn=>!ready.includes(fn)));
+   for(const sourceFn of order){
     try{
      const {arr,source}=await sourceFn(code,count);
      const rows=arr.filter(r=>/^\d{4}-\d\d-\d\d$/.test(r[0])&&r.length>=6).map(r=>[r[0],...r.slice(1,6).map(num)]).filter(r=>r.slice(1).every(Number.isFinite));
      if(!rows.length)throw Error('日线缺失');
+     retryAfter.delete(sourceFn);
      return {rows,source};
-    }catch{}
+    }catch{retryAfter.set(sourceFn,Date.now()+90000)}
    }
    throw Error('日线暂时不可用');
   });
@@ -87,10 +99,19 @@ const liveMarket=(()=>{
  const sessionDays=async()=> (await series('index',12)).rows.map(r=>r[0]);
  function pool(date,kind='ZT'){
   return memo('pool'+kind+date,150000,async()=>{
-   const raw=await request('https://push2ex.eastmoney.com/getTopic'+kind+'Pool?ut=7eea3edcaed734bea9cbfc24409ed989&dpt=wz.ztzt&Pageindex=0&pagesize=1000&sort=fbt%3Aasc&date='+date);
-   const d=raw?.data;
-   if(raw.rc!==0||!Array.isArray(d?.pool)||!/^\d{8}$/.test(d.qdate)||String(d.qdate)<date
-      ||d.tc!==d.pool.length||new Set(d.pool.map(x=>x.c)).size!==d.pool.length)throw Error('涨停数据不完整');
+   let d;
+   for(const sort of ['fbt%3Aasc','zdp%3Aasc','amount%3Adesc']){
+    try{
+     const raw=await request('https://push2ex.eastmoney.com/getTopic'+kind+'Pool?ut=7eea3edcaed734bea9cbfc24409ed989&dpt=wz.ztzt&Pageindex=0&pagesize=1000&sort='+sort+'&date='+date);
+     const value=raw?.data;
+     if(raw?.rc===0&&Array.isArray(value?.pool)&&/^\d{8}$/.test(value.qdate)&&String(value.qdate)>=date
+        &&value.tc===value.pool.length&&new Set(value.pool.map(x=>x.c)).size===value.tc){
+      d=value;break;
+     }
+    }catch{}
+   }
+   if(!d)throw Error('涨停数据不完整');
+   d.pool.sort((a,b)=>(a.fbt-b.fbt)||String(a.c).localeCompare(String(b.c)));
    const rows=[];
    const time=v=>{
     const t=String(v).padStart(6,'0');
