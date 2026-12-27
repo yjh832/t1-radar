@@ -219,6 +219,19 @@ const tradePlan=(()=>{
  const chosen=new Set();
  let selecting=false,shownRows=[],selectionDate='';
  const exportRows=()=>selecting?shownRows.filter(s=>chosen.has(s.code)):shownRows;
+ // The unfiltered plan includes an observation pool. Add those rows only by explicit choice.
+ const bridgeURL=new URL('http://127.0.0.1:8788/watchlist.html');
+ const localSite=location.origin===bridgeURL.origin;
+ const publicSite=location.origin==='https://yjh832.github.io'&&/^\/t1-radar\/(?:index\.html)?$/.test(location.pathname);
+ const onMac=/^Mac/.test(navigator.platform)&&!navigator.maxTouchPoints;
+ const direct=window===window.top&&(localSite||publicSite&&onMac);
+ const star=$('planTHS'),feedback=$('watchlistStatus'),manualButton=$('planTHSManual');
+ const modelOnly=()=>!selecting&&which==='all'&&filter==='all';
+ const watchRows=()=>modelOnly()?shownRows.filter(s=>s.sources.length):exportRows();
+ const signature=()=>JSON.stringify([selectionDate,selecting,which,filter,watchRows().map(s=>s.code+' '+s.name).sort()]);
+ let importing=false,lastResult='';
+ manualButton.hidden=direct===false;
+ if(!direct)star.setAttribute('aria-haspopup','dialog');
  function updateExportBar(){
   const n=exportRows().length;
   $('planExportBar').classList.toggle('picking',selecting);
@@ -229,10 +242,90 @@ const tradePlan=(()=>{
   $('planPickAll').disabled=!shownRows.length;
   $('planPickAll').textContent=n&&n===shownRows.length?'清空':'全选';
   $('planExport').disabled=!n;
-  $('planTHS').disabled=!n;
-  $('planTHSCount').textContent=n+' 只';
   $('planExportLabel').textContent=(selecting?'导出已选':'一键导出')+' CSV · '+n+' 只';
+  const count=watchRows().length;
+  const scope=selecting?'手动勾选':modelOnly()?'模型入选股':'当前筛选结果';
+  star.disabled=manualButton.disabled=importing||!count;
+  star.setAttribute('aria-busy',String(importing));
+  $('planTHSLabel').textContent=importing?'正在导入':direct?'同花顺自选':'复制自选';
+  $('planTHSCount').textContent=count+' 只';
+  star.title=(direct?'导入同花顺「明日计划」':'复制到同花顺')+' · '+scope+' '+count+' 只';
+  $('watchlistScope').textContent=scope+(direct?' → 同花顺「明日计划」 · 已有股票自动跳过':' · 复制代码后，请在同花顺「明日计划」确认添加');
+  if(!importing&&lastResult&&lastResult!==signature()){
+   feedback.textContent='';lastResult='';
+  }
  }
+ function checkedWatchRows(){
+  const before=signature();
+  if(!currentSelection()||signature()!==before){
+   toast('名单刚刚更新，请核对后再操作');return;
+  }
+  const rows=watchRows(),codes=rows.map(s=>s.code);
+  if(!rows.length||codes.length!==new Set(codes).size||rows.some(s=>!validRow(s)||!s.name.trim())){
+   toast('请核对股票代码和名称后再试');return;
+  }
+  return rows;
+ }
+ async function localImport(items){
+  const response=await fetch('/api/watchlist',{method:'POST',headers:{'Content-Type':'application/json','X-T1-Watchlist':'append'},
+   body:JSON.stringify(items),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(50000+14000*items.length)});
+  const data=await response.json();
+  return response.ok?data:{ok:false,message:data.message};
+ }
+ // Open only from a direct click. Send a frozen list once, never in a URL or browser storage.
+ function macImport(items,before){
+  const popup=window.open(bridgeURL.href,'_blank','popup,width=460,height=265');
+  if(!popup)return Promise.resolve({ok:false,message:'请允许本站弹出窗口，或使用「复制 / TXT」。'});
+  return new Promise(resolve=>{
+   let sent=false,port;
+   const offline='没有连上这台 Mac 的雷达，请先运行「启动T-1事件雷达」，或使用「复制 / TXT」。';
+   let timer=setTimeout(()=>finish({ok:false,message:offline}),6500);
+   const closed=setInterval(()=>{if(popup.closed)finish({ok:false,message:sent?'导入窗口已关闭，请在同花顺核对结果。':offline})},500);
+   function finish(result){
+    clearTimeout(timer);clearInterval(closed);
+    window.removeEventListener('message',ready);
+    port?.close();
+    if(!popup.closed)popup.close();
+    resolve(result);
+   }
+   function ready(event){
+    if(sent||event.origin!==bridgeURL.origin||event.source!==popup||event.data!=='t1-watchlist-ready')return;
+    if(!active()||replay()||!isRecent()||signature()!==before){
+     finish({ok:false,message:'名单已变化，本次没有提交。请核对后重试。'});return;
+    }
+    sent=true;clearTimeout(timer);
+    timer=setTimeout(()=>finish({ok:false,message:'核对超时，请在同花顺查看「明日计划」。'}),55000+14000*items.length);
+    const channel=new MessageChannel();
+    port=channel.port1;
+    port.onmessage=e=>finish(e.data);
+    popup.postMessage({type:'t1-watchlist-append',items},bridgeURL.origin,[channel.port2]);
+   }
+   window.addEventListener('message',ready);
+  });
+ }
+ star.onclick=async e=>{
+  if(!e.isTrusted||importing||!active()||replay())return;
+  if(!direct){thsList();return}
+  const rows=checkedWatchRows();
+  if(!rows)return;
+  const items=rows.map(({code,name})=>({code,name})),before=signature();
+  importing=true;lastResult='';updateExportBar();
+  feedback.classList.remove('confirmed');
+  feedback.textContent='正在核对 '+items.length+' 只股票，请保持同花顺打开。';
+  const unknown='未收到完整结果，请在同花顺核对「明日计划」。';
+  try{
+   const data=await (localSite?localImport(items):macImport(items,before));
+   const confirmed=data?.ok===true&&[data.added,data.existing].every(n=>Number.isInteger(n)&&n>=0)&&data.added+data.existing===items.length;
+   feedback.textContent=confirmed||data?.ok===false?data.message||unknown:unknown;
+   feedback.classList.toggle('confirmed',confirmed);
+  }catch{feedback.textContent=unknown}
+  finally{
+   importing=false;lastResult=before;
+   const changed=signature()!==before;
+   if(changed){lastResult='';feedback.textContent='上次提交的 '+items.length+' 只 · '+feedback.textContent}
+   updateExportBar();
+  }
+ };
  function showExport(shown){
   if(selectionDate!==model.base){
    selectionDate=model.base;
@@ -315,16 +408,13 @@ const tradePlan=(()=>{
    toast('已生成 '+rows.length+' 只标的的 CSV，可发到对话中分析');
   }catch{toast('文件生成失败，请刷新页面后重试')}
  };
- // Transfer only explicitly displayed six-digit A-share codes. Never report an account write.
+ // Manual transfer never reports that the client saved the list.
  function thsList(){
-  const rows=currentSelection();
+  const rows=checkedWatchRows();
   if(!rows)return;
-  const codes=[...new Set(rows.map(s=>s.code))];
-  if(codes.length!==rows.length||codes.some(c=>typeof c!=='string'||!/^(?:00|30|60|68)\d{4}$/.test(c))){
-   toast('有重复或无效的股票代码，请刷新后再试');return;
-  }
+  const codes=rows.map(s=>s.code);
   const text=codes.join('\n'),date=model.base,at=now();
-  const source=$('planSource').selectedOptions[0].textContent+' · '+labels[filter]+(selecting?' · 手动勾选':'');
+  const source=$('planSource').selectedOptions[0].textContent+' · '+labels[filter]+(selecting?' · 手动勾选':modelOnly()?' · 模型入选股':'');
   const n=codes.length;
   const state=rows.reduce((a,s)=>{const label=s.decision.reviewOk?'复盘符合':labels[s.decision.state];a[label]=(a[label]||0)+1;return a},{});
   const summary=Object.entries(state).map(([label,count])=>label+' '+count).join(' · ');
@@ -334,7 +424,7 @@ const tradePlan=(()=>{
    <div class="ths-meta">${iso(date)} 收盘 · ${esc(source)}</div>
    <div class="ths-summary">${esc(summary)}</div>
    <p id="thsStatus" role="status">正在复制股票代码…</p>
-   <p>切换到已登录的同花顺，进入「自选」。如出现识别提示，核对股票后确认添加。也可以在导入自选时选择粘贴。</p>
+   <p>切换到已登录的同花顺，进入「自选」的「明日计划」分组。出现识别提示时，请核对股票和分组后确认添加。也可以在导入自选时选择粘贴。</p>
    <details id="thsPreview"><summary>核对 ${n} 只股票 · ${at.slice(11,16)} 名单</summary><ul>${review}</ul></details>
    <label id="thsManual" hidden>长按全选并复制，每行一只<textarea id="thsCodes" readonly spellcheck="false" rows="4" aria-label="股票代码">${text}</textarea></label>
    <div class="ths-buttons"><button type="button" class="accent" id="thsCopy">重新复制</button><button type="button" id="thsText">下载 TXT</button></div>
@@ -381,7 +471,7 @@ const tradePlan=(()=>{
   };
   void copyCodes();
  }
- $('planTHS').onclick=thsList;
+ manualButton.onclick=thsList;
  function card(s){
   const g=s.decision;
   const price=g.open==null?'待确认':fixed(g.open)+'　'+pct(g.gap);

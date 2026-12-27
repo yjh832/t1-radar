@@ -232,17 +232,26 @@ button.pair-plan{display:block;width:100%;padding:6px 9px;text-align:left;font-s
 #thsManual textarea{font-size:16px;line-height:1.45;resize:vertical;-webkit-user-select:text;user-select:text}
 #thsTransfer .ths-more{display:grid;gap:5px}
 #thsTransfer .ths-more a{color:var(--wine);font-weight:600;padding:4px 0;line-height:1.6;font-size:14px}
+#planTHSLabel,#planTHSCount{white-space:nowrap}
+#planTHS[aria-busy=true] svg{fill:currentColor}
+#watchlistBar{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:2px 12px;margin:-6px 0 12px;font-size:13px;line-height:1.6}
+#watchlistScope{font-size:12px;color:var(--sub)}
+#watchlistBar #planTHSManual{font-size:12px;min-height:34px;padding:3px 6px;color:var(--wine);background:none;border:0;text-decoration:underline;text-underline-offset:3px}
+#watchlistStatus{flex-basis:100%;text-align:right;color:var(--wine);font-weight:600;overflow-wrap:anywhere}
+#watchlistStatus:empty,#watchlistBar [hidden]{display:none}
+#watchlistStatus.confirmed{color:var(--green)}
 @media(max-width:620px){
  #planExportBar{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px}
- #planExportBar:not(.picking){grid-template-columns:auto minmax(0,1fr) minmax(0,1fr)}
+ #planExportBar:not(.picking){grid-template-columns:auto 1fr 1fr}
  #planExportBar #planTHS,#planExportBar #planExport{min-width:0;gap:4px;padding-inline:4px;white-space:normal;line-height:1.4}
  #planExportBar:not(.picking) svg{display:none}
- #planExportBar:not(.picking) #planTHSCount{display:none}
  #planExportBar:not(.picking) #planExport{font-size:12px}
- #planExportBar.picking button{min-height:39px}
+ #planExportBar.picking button{min-height:40px}
+ #watchlistBar{justify-content:flex-start;gap:2px 6px}
+ #watchlistStatus{text-align:left}
 }
 @media(max-width:390px){
- #planExportBar:not(.picking){grid-template-columns:auto 0.87fr 1.15fr}
  #planExportBar:not(.picking) #planPick{padding-inline:6px}
  #planExportBar:not(.picking) #planExport{font-size:11.5px}
+ #planExportBar:not(.picking) #planTHS{flex-wrap:wrap;gap:0 4px}
 }
