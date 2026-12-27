@@ -188,3 +188,27 @@ button.pair-plan{display:block;width:100%;padding:6px 9px;text-align:left;font-s
  #peerPanel h3{font-size:15px}
  #peerPanel p{font-size:12px}
 }
+
+/* Selection controls remain separate from the stock detail button. */
+#planExportBar{display:flex;align-items:center;gap:8px;margin:10px 0 12px;justify-content:flex-end}
+#planExportBar button{min-height:42px;line-height:1.4;border-radius:12px;font-size:13px;padding:8px 15px}
+#planExportBar #planExport{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:165px;font-weight:650;font-variant-numeric:tabular-nums}
+#planExportBar button:disabled{opacity:.52;cursor:default}
+#planExportBar.picking{position:sticky;top:0;z-index:4;background:var(--panel);padding-block:6px;border-radius:12px;box-shadow:0 4px 12px #783a230d}
+#planExportBar #planPick[aria-pressed=true]{color:var(--wine);background:var(--rose);border-color:#ce9885}
+.plan-pick-row{position:relative;display:grid;min-width:0}
+.plan-pick-row .trade-card{min-width:0;width:100%}
+.plan-pick-row .trade-title{padding-left:31px;min-height:29px}
+.plan-pick-row label{position:absolute;z-index:1;top:7px;left:5px;width:44px;height:44px;display:grid;place-items:center;cursor:pointer}
+.plan-pick-row input[type=checkbox]{appearance:auto;accent-color:var(--wine);width:21px;height:21px;min-height:0;cursor:pointer;margin:0;padding:0}
+.plan-pick-row:has(input:checked) .trade-card{outline:2px solid var(--wine);outline-offset:-2px}
+@media(max-width:550px){
+ #planExportBar{gap:6px}
+ #planExportBar button{padding:7px 10px;font-size:12.5px}
+ #planExportBar #planExport{flex:1;min-width:0}
+ .plan-pick-row label{top:6px;left:2px}
+}
+@media(max-width:359px){
+ #planExportBar button{font-size:12px;padding-inline:7px}
+ #planExportBar.picking svg{display:none}
+}

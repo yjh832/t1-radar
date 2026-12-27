@@ -208,7 +208,7 @@ const tradePlan=(()=>{
  function evidence(p,detail=false){
   if(!p||!detail&&p.state==='wait')return '';
   const groups=p.matches||[];
-  const label={pass:'同题材达标',unknown:'题材待核',fail:'题材不足',wait:'待竞价'}[p.state];
+  const label=peerStatus[p.state];
   const items=(detail?groups:groups.slice(0,1)).map(g=>{
    const list=detail?g.hits:g.hits.slice(0,2);
    const hits=list.map(r=>`<span>${esc(r.name)}${detail?' '+r.code+' · '+(r.board===1?'首板':r.board+' 连板'):''} <b>${pct(r.gap)}</b>${detail?' · '+r.stamp:''}</span>`).join('');
@@ -216,6 +216,98 @@ const tradePlan=(()=>{
   }).join('');
   return `<span class="peer-evidence peer-${p.state}"><span class="peer-label">${label}${groups.length>1&&!detail?' · 共 '+groups.length+' 个概念':''}</span>${items}${!items||p.state==='unknown'?esc(p.reason):''}</span>`;
  }
+ const chosen=new Set();
+ let selecting=false,shownRows=[],selectionDate='';
+ const exportRows=()=>selecting?shownRows.filter(s=>chosen.has(s.code)):shownRows;
+ function updateExportBar(){
+  const n=exportRows().length;
+  $('planExportBar').classList.toggle('picking',selecting);
+  $('planPick').setAttribute('aria-pressed',String(selecting));
+  $('planPick').textContent=selecting?'退出勾选':'勾选标的';
+  $('planPick').disabled=!selecting&&!shownRows.length;
+  $('planPickAll').hidden=!selecting;
+  $('planPickAll').disabled=!shownRows.length;
+  $('planPickAll').textContent=n&&n===shownRows.length?'清空':'全选';
+  $('planExport').disabled=!n;
+  $('planExportLabel').textContent=(selecting?'导出已选':'一键导出')+' CSV · '+n+' 只';
+ }
+ function showExport(shown){
+  if(selectionDate!==model.base){
+   selectionDate=model.base;
+   chosen.clear();selecting=false;
+  }
+  // Never include a now-hidden stock or silently expand an empty selection.
+  const visible=new Set(shown.map(s=>s.code));
+  for(const code of chosen)if(!visible.has(code))chosen.delete(code);
+  shownRows=shown;
+  updateExportBar();
+ }
+ function pickCard(s){
+  if(!selecting)return card(s);
+  return `<div class="plan-pick-row"><label><input type="checkbox" data-pick-code="${s.code}" aria-label="选择${esc(s.name)} ${s.code}" ${chosen.has(s.code)?'checked':''}></label>${card(s)}</div>`;
+ }
+ $('planPick').onclick=()=>{
+  selecting=!selecting;chosen.clear();render();
+ };
+ $('planPickAll').onclick=()=>{
+  if(chosen.size===shownRows.length)chosen.clear();
+  else for(const s of shownRows)chosen.add(s.code);
+  for(const input of list.querySelectorAll('[data-pick-code]'))input.checked=chosen.has(input.dataset.pickCode);
+  updateExportBar();
+ };
+ list.addEventListener('change',e=>{
+  const input=e.target,code=input.dataset.pickCode;
+  if(!selecting||!code)return;
+  if(input.checked)chosen.add(code);else chosen.delete(code);
+  updateExportBar();
+ });
+ // Quote all cells, neutralize spreadsheet formulas in external text, keep numeric gaps numeric.
+ function csvCell(value){
+  let text=String(value??'').replace(/\r\n?|\n/g,' ');
+  if(typeof value==='string'&&/^\s*[=+\-@＝＋－＠]/u.test(text))text="'"+text;
+  return '"'+text.replaceAll('"','""')+'"';
+ }
+ const peerStatus={pass:'同题材达标',unknown:'题材待核',fail:'题材不足',wait:'待竞价'};
+ function planCsv(rows,at){
+  const header=['股票代码','股票名称','交易所代码','基准收盘日','竞价日','来源','竞价状态','判断依据','行业','所属概念','活跃主线','同主线最高板',
+   '昨收（元）','计划高开下限（%）','计划高开上限（%）','开盘价（元）','开盘涨幅（%）','报价时间','突破参考价','支撑价',
+   '同题材验证','同题材高开股及涨幅','风险核查','风险或待核原因','财务提示','筛选范围','导出时间（北京时间）'];
+  const scopeLabel=[$('planSource').selectedOptions[0].textContent,labels[filter],selecting?'手动勾选':'当前列表'].join(' / ');
+  const lines=rows.map(s=>{
+   const g=s.decision,r=s.risk,p=s.peers;
+   const info=typeof stockThemes!=='undefined'?stockThemes.planContext?.(s.code):null;
+   const sources=[s.firstLimit?'上日首板':'',...s.sources.map(sourceText)].filter(Boolean).join('、');
+   const peers=(p?.matches||[]).map(group=>{
+    const hits=group.hits.map(h=>h.name+' '+h.code+'（'+h.board+'板 '+pct(h.gap)+'）');
+    return group.label+' · '+(hits.join('、')||'0 只')+(group.missing?' · '+group.missing+' 只待核':'');
+   }).join(' | ');
+   const risk={pass:'未命中剔除条件',block:'风险剔除',unknown:'待核实'}[r.status]||'待核实';
+   return [s.code,s.name,s.code+(/^6/.test(s.code)?'.SH':'.SZ'),iso(model.base),model.target?iso(model.target):'下一交易日',sources,
+    g.reviewOk?'复盘符合':labels[g.state],g.reason,s.sector,info?.concepts||'待核实',info?.theme,info?.leaders,
+    s.close,g.min,g.max,g.open,g.gap,g.stamp,g.trigger||'',g.floor||'',p?peerStatus[p.state]:'不适用',peers,
+    risk,[...(r.reasons||[]),...(r.missing||[])].join('、'),(r.warnings||[]).join('、'),scopeLabel,at];
+  });
+  return '\uFEFF'+[header,...lines].map(line=>line.map(csvCell).join(',')).join('\r\n')+'\r\n';
+ }
+ $('planExport').onclick=()=>{
+  if(!active()||!isRecent()||replay())return;
+  const prior=exportRows().map(s=>s.code).sort().join(',');
+  render();
+  const rows=exportRows();
+  if(!rows.length||prior!==rows.map(s=>s.code).sort().join(',')){
+   toast('列表刚刚更新，请核对数量后再导出');return;
+  }
+  try{
+   const at=now(),stamp=at.replace(/[-:]/g,'').replace(' ','-');
+   const file=new Blob([planCsv(rows,at)],{type:'text/csv;charset=utf-8'});
+   const a=document.createElement('a');
+   a.download='T1-次日计划-'+stamp+'-'+rows.length+'只.csv';
+   a.href=URL.createObjectURL(file);
+   document.body.append(a);
+   try{a.click()}finally{a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
+   toast('已生成 '+rows.length+' 只标的的 CSV，可发到对话中分析');
+  }catch{toast('文件生成失败，请刷新页面后重试')}
+ };
  function card(s){
   const g=s.decision;
   const price=g.open==null?'待确认':fixed(g.open)+'　'+pct(g.gap);
@@ -255,7 +347,8 @@ const tradePlan=(()=>{
   const boost=typeof stockThemes!=='undefined'&&stockThemes.rank(shown,s=>!['stop','unknown'].includes(s.decision.state));
   shown.sort((a,b)=>order[a.decision.state]-order[b.decision.state]||(boost&&!['stop','unknown'].includes(a.decision.state)?stockThemes.byPriority(a,b):0));
   const pending=['match','qualified'].includes(which)&&!model.target;
-  const html=shown.length?shown.map(card).join(''):empty(pending?'等待下一交易日 09:25 的有效开盘报价。':'当前条件下暂无匹配标的。');
+  showExport(shown);
+  const html=shown.length?shown.map(pickCard).join(''):empty(pending?'等待下一交易日 09:25 的有效开盘报价。':'当前条件下暂无匹配标的。');
   if(list.last!==html){list.innerHTML=html;list.last=html}
   const note=[...model.notes];
   if(!storageOk)note.push('浏览器无法保存，关闭页面后计划可能丢失。');

@@ -20,15 +20,15 @@
 <script src="risk.js?v=9" defer></script>
 <script src="intraday.js?v=8" defer></script>
 <script src="daily-analysis.js?v=8" defer></script>
-<script src="themes.js?v=10" defer></script>
+<script src="themes.js?v=11" defer></script>
 <script src="app.js?v=9" defer></script>
 <script src="board.js?v=9" defer></script>
 <script src="launch.js?v=9" defer></script>
 <script src="portfolio.js?v=7" defer></script>
 <script src="mobile.js?v=8" defer></script>
-<link rel="stylesheet" href="plan.css?v=10">
+<link rel="stylesheet" href="plan.css?v=11">
 <link rel="stylesheet" href="theme.css?v=8">
-<script src="plan.js?v=10" defer></script>
+<script src="plan.js?v=11" defer></script>
 <script src="interface.js?v=8" defer></script>
 </head>
 <body>
@@ -150,6 +150,14 @@
        <select id="planSource" aria-label="按计划来源筛选"><option value="all">全部来源</option><option value="pool">全部首板</option><option value="match">题材达标</option><option value="qualified">首板通过</option><option value="multi">多组重合</option><option value="board">一进二</option><option value="first">首板启动</option><option value="pull">缩量回调</option><option value="base">横盘蓄势</option></select>
       </div>
       <div id="planTabs" role="group" aria-label="按竞价结果筛选"></div>
+      <div id="planExportBar" role="group" aria-label="导出次日计划">
+       <button type="button" id="planPick" aria-pressed="false">勾选标的</button>
+       <button type="button" id="planPickAll" hidden>全选</button>
+       <button type="button" id="planExport" class="accent" disabled>
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+        <span id="planExportLabel">一键导出 CSV</span>
+       </button>
+      </div>
       <div id="planNotes" role="status"></div>
       <div id="planList"></div>
     </div>

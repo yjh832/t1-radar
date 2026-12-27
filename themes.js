@@ -171,6 +171,14 @@
   return `<span class="hot-flag" title="${esc(explainGroup(g))}">${esc(title)} · ${esc(g.label)}</span>`;
  }
  function byPriority(a,b){return priority(b.code)-priority(a.code)}
+ function planContext(code){
+  const tags=current(code)?.tags,hot=main(code);
+  return {
+   concepts:tags?prioritized(tags,code).map(t=>t.label).join('、')||'暂无公开概念':'待核实',
+   theme:hot?.label||'',
+   leaders:shared(hot,code).map(s=>s.name+' '+s.code).join('、')
+  };
+ }
  function prioritized(tags,code){
   if(!tags)return [];
   const seq=signals(code).filter(g=>g.hot||g.heads.length).map(g=>g.label);
@@ -522,6 +530,6 @@
   },30000);
  }
  document.addEventListener('DOMContentLoaded',start,{once:true});
- return {preview,ensure,mount,ingest,rank,byPriority,priority,badge,setPlan,analyze,auctionMembers};
+ return {preview,ensure,mount,ingest,rank,byPriority,priority,badge,setPlan,analyze,auctionMembers,planContext};
 })();
 
