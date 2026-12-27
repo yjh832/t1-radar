@@ -224,14 +224,19 @@ const tradePlan=(()=>{
  const localSite=location.origin===bridgeURL.origin;
  const publicSite=location.origin==='https://yjh832.github.io'&&/^\/t1-radar\/(?:index\.html)?$/.test(location.pathname);
  const onMac=/^Mac/.test(navigator.platform)&&!navigator.maxTouchPoints;
- const direct=window===window.top&&(localSite||publicSite&&onMac);
+ const applePhone=/iPhone|iPad|iPod/i.test(navigator.userAgent)||(/^Mac/.test(navigator.platform)&&navigator.maxTouchPoints>1);
+ const android=/Android|HarmonyOS/i.test(navigator.userAgent);
+ const phone=window===window.top&&(applePhone||android||navigator.userAgentData?.mobile===true||
+  (navigator.maxTouchPoints>0&&matchMedia('(pointer:coarse)').matches));
+ const direct=!phone&&window===window.top&&(localSite||publicSite&&onMac);
  const star=$('planTHS'),feedback=$('watchlistStatus'),manualButton=$('planTHSManual');
  const modelOnly=()=>!selecting&&which==='all'&&filter==='all';
  const watchRows=()=>modelOnly()?shownRows.filter(s=>s.sources.length):exportRows();
  const signature=()=>JSON.stringify([selectionDate,selecting,which,filter,watchRows().map(s=>s.code+' '+s.name).sort()]);
  let importing=false,lastResult='';
- manualButton.hidden=direct===false;
- if(!direct)star.setAttribute('aria-haspopup','dialog');
+ manualButton.hidden=!(direct||phone);
+ $('planExportBar').classList.toggle('phone-action',phone);
+ if(!direct&&!phone)star.setAttribute('aria-haspopup','dialog');
  function updateExportBar(){
   const n=exportRows().length;
   $('planExportBar').classList.toggle('picking',selecting);
@@ -247,10 +252,10 @@ const tradePlan=(()=>{
   const scope=selecting?'手动勾选':modelOnly()?'模型入选股':'当前筛选结果';
   star.disabled=manualButton.disabled=importing||!count;
   star.setAttribute('aria-busy',String(importing));
-  $('planTHSLabel').textContent=importing?'正在导入':direct?'同花顺自选':'复制自选';
+  $('planTHSLabel').textContent=importing?(phone?'正在打开':'正在导入'):phone?'一键导入同花顺':direct?'同花顺自选':'复制自选';
   $('planTHSCount').textContent=count+' 只';
-  star.title=(direct?'导入同花顺「明日计划」':'复制到同花顺')+' · '+scope+' '+count+' 只';
-  $('watchlistScope').textContent=scope+(direct?' → 同花顺「明日计划」 · 已有股票自动跳过':' · 复制代码后，请在同花顺「明日计划」确认添加');
+  star.title=(phone?'打开同花顺问财，核对后添加':direct?'导入同花顺「明日计划」':'复制到同花顺')+' · '+scope+' '+count+' 只';
+  $('watchlistScope').textContent=scope+(phone?' · 复制代码并打开同花顺，核对后点「加自选」':direct?' → 同花顺「明日计划」 · 已有股票自动跳过':' · 复制代码后，请在同花顺「明日计划」确认添加');
   if(!importing&&lastResult&&lastResult!==signature()){
    feedback.textContent='';lastResult='';
   }
@@ -303,8 +308,59 @@ const tradePlan=(()=>{
    window.addEventListener('message',ready);
   });
  }
+ // Only send the six-digit codes to the official screener. A handoff is not an account receipt.
+ function screener(codes){
+  return 'https://www.iwencai.com/screener/result?w='+encodeURIComponent(codes.join('，'))+'&querytype=stock';
+ }
+ function mobileDestination(link){
+  if(applePhone&&!android)return 'https://backwash.10jqka.com.cn/universalLink/sjcg.html?url='+encodeURIComponent(link);
+  if(android){
+   const payload='url='+encodeURIComponent(link);
+   if(/Chrome\//.test(navigator.userAgent)&&!/MicroMessenger|;\s*wv\)/i.test(navigator.userAgent)){
+    return 'intent://'+payload+'#Intent;scheme=amihexin;package=com.hexin.plat.android;S.browser_fallback_url='+encodeURIComponent(link)+';end';
+   }
+   return 'https://ozone.10jqka.com.cn/webpage/zengzhang-backwash/index.html?android_scheme='+encodeURIComponent('amihexin://'+payload);
+  }
+  return link;
+ }
+ function phoneImport(){
+  const rows=checkedWatchRows();
+  if(!rows)return;
+  const codes=rows.map(s=>s.code),before=signature(),link=screener(codes),target=mobileDestination(link);
+  // Keep large lists intact instead of truncating them in a navigation URL.
+  if(target.length>3900||link.length>=2000){thsList();return}
+  lastResult=before;
+  importing=true;updateExportBar();
+  feedback.classList.remove('confirmed');
+  const help=document.createElement('span'),web=document.createElement('a');
+  const tip='核对 '+codes.length+' 只股票，点「加自选」确认。分组时请选择「明日计划」。';
+  help.textContent=tip;
+  web.href=link;web.target='_blank';web.rel='noopener noreferrer';web.referrerPolicy='no-referrer';
+  web.textContent='未打开？用问财网页版导入 ↗';
+  web.onclick=e=>{if(!e.isTrusted||!active()||replay()||!checkedWatchRows()||signature()!==before)e.preventDefault()};
+  feedback.replaceChildren(help,web);
+  // Start clipboard backup in the same gesture. Do not wait before opening the app.
+  try{
+   navigator.clipboard?.writeText(codes.join('\n')).then(()=>{
+    if(help.isConnected&&signature()===before)help.textContent='已复制代码。'+tip;
+   }).catch(()=>{});
+  }catch{}
+  // Keep the browser's tap activation for the external app link.
+  const a=document.createElement('a');
+  a.href=target;a.rel='noopener noreferrer';a.referrerPolicy='no-referrer';
+  if(target.startsWith('https://'))a.target='_blank';
+  if(target===link)web.textContent='重新打开问财 ↗';
+  document.body.append(a);
+  try{a.click()}
+  catch{help.textContent='浏览器未能打开同花顺。请使用下方的问财入口或「复制 / TXT」。'}
+  finally{
+   a.remove();
+   setTimeout(()=>{importing=false;updateExportBar()},1000);
+  }
+ }
  star.onclick=async e=>{
   if(!e.isTrusted||importing||!active()||replay())return;
+  if(phone){phoneImport();return}
   if(!direct){thsList();return}
   const rows=checkedWatchRows();
   if(!rows)return;
@@ -419,7 +475,7 @@ const tradePlan=(()=>{
   const state=rows.reduce((a,s)=>{const label=s.decision.reviewOk?'复盘符合':labels[s.decision.state];a[label]=(a[label]||0)+1;return a},{});
   const summary=Object.entries(state).map(([label,count])=>label+' '+count).join(' · ');
   const review=rows.map(s=>`<li><span>${s.code}</span><b>${esc(s.name)}</b><small>${s.decision.reviewOk?'复盘符合':labels[s.decision.state]}</small></li>`).join('');
-  const link='https://www.iwencai.com/screener/result?w='+encodeURIComponent(codes.join('，'))+'&querytype=stock';
+  const link=screener(codes);
   modal('同花顺自选 · '+n+' 只',`<section id="thsTransfer">
    <div class="ths-meta">${iso(date)} 收盘 · ${esc(source)}</div>
    <div class="ths-summary">${esc(summary)}</div>
