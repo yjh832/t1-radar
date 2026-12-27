@@ -45,7 +45,7 @@ const tradePlan=(()=>{
   if(rows.some(s=>s.technical&&s.risk.status==='unknown'))return;
   remember(data.base,'board',rows.filter(s=>s.picked));
  }
- function merge(sources){
+ function merge(sources,pool){
   const unique=new Map();
   for(const source of sources)for(const row of source.rows){
    let s=unique.get(row.code);
@@ -53,45 +53,122 @@ const tradePlan=(()=>{
    if(Math.abs(s.close-row.close)>.005)s.mismatch=true;
    if(!s.sources.some(x=>x.mode===source.mode))s.sources.push({...row,mode:source.mode});
   }
+  // Observing all first boards does not add a technical selection to the model count.
+  for(const r of pool||[]){
+   if(r.board!==1)continue;
+   let s=unique.get(r.code);
+   if(!s){
+    s={code:r.code,name:r.name,close:r.price,sector:r.sector,sources:[]};
+    unique.set(r.code,s);
+   }
+   if(Math.abs(s.close-r.price)>.005)s.mismatch=true;
+   s.firstLimit=true;
+  }
+  for(const s of unique.values()){
+   if(s.sources.some(x=>x.mode==='board'||x.mode==='first'&&x.status==='sealed'))s.firstLimit=true;
+  }
   return [...unique.values()].sort((a,b)=>b.sources.length-a.sources.length||a.code.localeCompare(b.code));
  }
- function gate(s,q,risk,base,clock,board,low,available=true){
+ // Never substitute a last trade or yesterday's stored gap for today's open.
+ function opening(q,close,clock){
+  const today=clock.slice(0,10).replaceAll('-',''),time=clock.slice(11,19);
+  const invalid=(state,reason)=>({state,reason});
+  if(!q||typeof q.stamp!=='string'||!/^\d{14}$/.test(q.stamp)||!q.stamp.startsWith(today))return invalid('wait','尚无下一交易日的开盘报价');
+  const at=q.stamp.slice(8),stamp=at.slice(0,2)+':'+at.slice(2,4)+':'+at.slice(4);
+  if(!/^\d{2}[0-5]\d[0-5]\d$/.test(at)||at<'092500'||stamp>time||!Number.isFinite(q.vol)||q.vol<=0||![q.open,q.prev,q.cap].every(v=>Number.isFinite(v)&&v>0)||q.cap<=q.prev||q.open>q.cap)return invalid('unknown','开盘价、成交量或涨停价尚未确认');
+  if(Math.abs(q.prev-close)>.005)return invalid('unknown','昨收与计划基准不一致，检查除权或停牌');
+  const age=Date.parse(clock.replace(' ','T')+'+08:00')-Date.parse(clock.slice(0,10)+'T'+stamp+'+08:00');
+  const review=time>='09:30:00';
+  if(!review&&(!Number.isFinite(age)||age<0||age>180000||!/^092[5-9][0-5]\d$/.test(at)))return invalid('unknown','竞价报价已过期');
+  const gap=+((q.open/q.prev-1)*100).toFixed(6);
+  return {open:q.open,gap,stamp,review};
+ }
+ function peerGroups(pool,members,quotes,clock){
+  const groups=new Map(),seen=new Set();
+  for(const r of pool){
+   if(seen.has(r.code))continue;
+   seen.add(r.code);
+   const q=quotes[r.code];
+   if(/ST|退/i.test(String(q?.name||r.name).normalize('NFKC').replace(/\s/g,'')))continue;
+   const entry=opening(q,r.price,clock);
+   for(const label of new Set(members.get(r.code))){
+    if(!groups.has(label))groups.set(label,{hits:[],missing:new Set()});
+    const g=groups.get(label);
+    if(entry.state)g.missing.add(r.code);
+    else if(entry.gap>=2)g.hits.push({code:r.code,name:r.name,board:r.board,gap:entry.gap,stamp:entry.stamp});
+   }
+  }
+  for(const g of groups.values())g.hits.sort((a,b)=>b.gap-a.gap||a.code.localeCompare(b.code));
+  return groups;
+ }
+ function confirmPeers(code,members,groups){
+  const labels=members?.get(code);
+  if(!labels?.length)return {state:'unknown',reason:'精准概念待核实'};
+  const matches=[...new Set(labels)].map(label=>{
+   const group=groups.get(label);
+   const hits=(group?.hits||[]).filter(s=>s.code!==code);
+   const missing=group?group.missing.size-Number(group.missing.has(code)):0;
+   return {label,hits,missing};
+  }).sort((a,b)=>b.hits.length-a.hits.length||b.missing-a.missing||a.label.localeCompare(b.label,'zh'));
+  const passed=matches.filter(g=>g.hits.length>=2);
+  if(passed.length)return {state:'pass',matches:passed};
+  const pending=matches.find(g=>g.missing&&g.hits.length+g.missing>=2);
+  if(pending)return {state:'unknown',matches:[pending],reason:'同题材开盘报价待核实'};
+  return {state:'fail',matches:matches.slice(0,1),reason:'同一题材中高开 ≥2% 的其他涨停股不足 2 只'};
+ }
+ function gate(s,q,risk,base,clock,board,low,available=true,peers=null){
   const today=clock.slice(0,10).replaceAll('-',''),time=clock.slice(11,19),weekday=![0,6].includes(new Date(clock.slice(0,10)).getUTCDay());
   const ranges=s.sources.map(x=>x.mode==='board'?board:low);
+  if(s.firstLimit&&!s.sources.some(x=>x.mode==='board'))ranges.push(board);
   const min=Math.max(...ranges.map(x=>x.low)),max=Math.min(...ranges.map(x=>x.high));
   const trigger=Math.max(0,...s.sources.map(x=>x.trigger||0));
   const floor=Math.max(0,...s.sources.map(x=>x.floor||0));
   const result={min,max,trigger,floor,base,open:null,gap:null,stamp:'',review:false};
   const answer=(state,reason)=>({...result,state,reason});
   if(s.mismatch||!validDate(base)||base>today)return answer('unknown','来源日期或收盘价不一致');
-  if(risk?.status==='block'||/ST|退/i.test(String(q?.name||s.name).normalize('NFKC')))return answer('stop','风险剔除 · '+(risk?.reasons?.[0]||'风险警示'));
+  if(risk?.status==='block'||/ST|退/i.test(String(q?.name||s.name).normalize('NFKC').replace(/\s/g,'')))return answer('stop','风险剔除 · '+(risk?.reasons?.[0]||'风险警示'));
   if(s.sources.some(x=>['base','pull'].includes(x.mode)&&!(x.trigger>0&&x.floor>0)))return answer('unknown','缺少突破价或支撑价');
   if(!available||risk?.status!=='pass')return answer('unknown','公告、财报或行情待核实');
   if(min>max)return answer('stop','两套高开区间没有交集');
   if(base===today||!weekday||time<'09:25:00')return answer('wait','等下一交易日 09:25 的有效开盘价');
-  if(!q||!/^\d{14}$/.test(q.stamp)||!q.stamp.startsWith(today))return answer('wait','尚无下一交易日的开盘报价');
-  const at=q.stamp.slice(8),stamp=at.slice(0,2)+':'+at.slice(2,4)+':'+at.slice(4);
-  if(at<'092500'||stamp>time||!Number.isFinite(q.vol)||q.vol<=0||![q.open,q.prev,q.cap].every(v=>Number.isFinite(v)&&v>0)||q.cap<=q.prev||q.open>q.cap)return answer('unknown','开盘价、成交量或涨停价尚未确认');
-  if(Math.abs(q.prev-s.close)>.005)return answer('unknown','昨收与计划基准不一致，检查除权或停牌');
-  const age=Date.parse(clock.replace(' ','T')+'+08:00')-Date.parse(clock.slice(0,10)+'T'+stamp+'+08:00');
-  const review=time>='09:30:00';
-  if(!review&&(!Number.isFinite(age)||age<0||age>180000||!/^092[5-9][0-5]\d$/.test(at)))return answer('unknown','竞价报价已过期');
-  const gap=+((q.open/q.prev-1)*100).toFixed(6);
-  Object.assign(result,{open:q.open,gap,stamp,review});
+  const entry=opening(q,s.close,clock);
+  if(entry.state)return answer(entry.state,entry.reason);
+  const {gap,review}=entry;
+  Object.assign(result,entry);
   if(q.open>=q.cap-.001)return answer('stop','涨停价开盘，无法确认能否成交');
   if(floor&&q.open<floor)return answer('stop','开盘跌破计划支撑');
   if(gap>max)return answer('stop','高开超过上限，放弃追价');
   if(gap<min)return answer('stop','开盘涨幅低于计划下限');
+  if(s.firstLimit&&peers?.state!=='pass'){
+   if(peers?.state==='fail')return answer('stop',peers.reason);
+   return answer('unknown',peers?.reason||'同题材竞价待核实');
+  }
   if(trigger&&q.open<=trigger)return answer('watch','开盘未越过突破参考价');
-  if(review)return answer('watch','开盘符合条件，竞价已结束，仅供复盘');
+  if(review)return {...answer('watch','开盘符合条件，竞价已结束，仅供复盘'),reviewOk:true};
   return answer('go','开盘与风险核查均达标，核对挂单与成交条件');
  }
  const selected=base=>modes.map(mode=>records.find(s=>s.base===base&&s.mode===mode)).filter(Boolean);
  const rangesText=g=>g.min>g.max?'无交集':signed(g.min)+'% ～ '+signed(g.max)+'%';
- function readState(s){
-  const r=riskCheck.readRisk(s,{base:model.base});
-  const decision=gate(s,model.quotes[s.code],r,model.base,now(),boardRules(),gapRules(),!failure&&navigator.onLine&&!model.stale&&(!model.target||model.target===day())&&Date.now()-model.time<180000&&model.base===baseFor(model.days,now()));
-  return {...s,risk:r,decision};
+ function snapshot(){
+  const clock=now(),today=day(),age=Date.now()-model.time;
+  const available=!failure&&navigator.onLine&&!model.stale&&(!model.target||model.target===today)&&
+   age>=0&&age<180000&&model.base===baseFor(model.days,clock);
+  const waiting=model.base===today||clock.slice(11,16)<'09:25'||[0,6].includes(new Date(iso(today)).getUTCDay());
+  const ready=available&&model.target===today&&model.members&&model.pool;
+  const groups=ready?peerGroups(model.pool,model.members,model.quotes,clock):null;
+  function check(s){
+   if(!s.firstLimit)return null;
+   if(!model.pool?.some(r=>r.code===s.code&&r.board===1))return {state:'unknown',reason:'上个交易日涨停池待核实'};
+   if(waiting)return {state:'wait',reason:'等待次日 09:25 开盘报价'};
+   if(!groups)return {state:'unknown',reason:!available||model.target!==today?'竞价行情待核实':'精准概念待核实'};
+   return confirmPeers(s.code,model.members,groups);
+  }
+  return {clock,available,check,board:boardRules(),low:gapRules()};
+ }
+ function readState(s,view=snapshot()){
+  const r=riskCheck.readRisk(s,{base:model.base}),peers=view.check(s);
+  const decision=gate(s,model.quotes[s.code],r,model.base,view.clock,view.board,view.low,view.available,peers);
+  return {...s,risk:r,decision,peers};
  }
  function inline(s,base){
   const risk=s.risk||{status:'unknown'};
@@ -107,21 +184,54 @@ const tradePlan=(()=>{
  const panel=$('plan'),status=$('planStatus'),tabs=$('planTabs'),list=$('planList');
  const isRecent=()=>model&&model.base&&model.base<=day();
  const sourceText=s=>name[s.mode]+(s.mode==='first'?' · '+({early:'未触板',sealed:'封板',broken:'炸板'}[s.status]||''):s.mode==='board'?' · '+s.score+' 分':'');
+ const qualified=s=>s.firstLimit&&(s.decision.state==='go'||s.decision.reviewOk);
+ const passed=s=>s.peers?.state==='pass';
+ const bySource=s=>which==='all'||which==='pool'&&s.firstLimit||which==='match'&&passed(s)||
+  which==='qualified'&&qualified(s)||which==='multi'&&s.sources.length>1||s.sources.some(x=>which===x.mode);
+ function paintPeers(all){
+  const firsts=all.filter(s=>s.firstLimit),pool=model.pool;
+  const waiting=firsts.some(s=>s.peers.state==='wait'),review=model.target===day()&&now().slice(11,16)>='09:30';
+  const unknown=firsts.filter(s=>s.peers.state==='unknown').length;
+  const title=review?'复盘符合':'首板通过';
+  const counts={pool:pool?.filter(s=>s.board===1).length,match:firsts.filter(passed).length,qualified:firsts.filter(qualified).length};
+  $('peerPool').textContent=pool?'涨停池 '+pool.length+' 只':'涨停池待核';
+  $('planSource').querySelector('[value="qualified"]').textContent=title;
+  for(const btn of $('peerPanel').querySelectorAll('[data-peer-view]')){
+   const k=btn.dataset.peerView;
+   btn.setAttribute('aria-pressed',String(which===k));
+   if(k==='qualified')btn.querySelector('span').textContent=title;
+   btn.querySelector('strong').textContent=!pool||k!=='pool'&&(waiting||unknown&&unknown===firsts.length)?'—':counts[k];
+  }
+  $('peerNote').textContent=!pool?'涨停池待核，暂停首板筛选。':waiting?'下一交易日 09:25 开始核对，含上日连板股，剔除本股。':
+    (review?'09:30 后仅供复盘。':'首板通过还需符合本股高开区间和风控条件。')+(unknown?' '+unknown+' 只题材待核。':'');
+ }
+ function evidence(p,detail=false){
+  if(!p||!detail&&p.state==='wait')return '';
+  const groups=p.matches||[];
+  const label={pass:'同题材达标',unknown:'题材待核',fail:'题材不足',wait:'待竞价'}[p.state];
+  const items=(detail?groups:groups.slice(0,1)).map(g=>{
+   const list=detail?g.hits:g.hits.slice(0,2);
+   const hits=list.map(r=>`<span>${esc(r.name)}${detail?' '+r.code+' · '+(r.board===1?'首板':r.board+' 连板'):''} <b>${pct(r.gap)}</b>${detail?' · '+r.stamp:''}</span>`).join('');
+   return `<span class="peer-line"><strong data-topic="${esc(g.label)}">${esc(g.label)}</strong> · 另有 ${g.hits.length} 只高开 ≥2%${g.missing?' · '+g.missing+' 只待核':''}</span>${hits?' <span class="peer-hits">'+hits+'</span>':''}`;
+  }).join('');
+  return `<span class="peer-evidence peer-${p.state}"><span class="peer-label">${label}${groups.length>1&&!detail?' · 共 '+groups.length+' 个概念':''}</span>${items}${!items||p.state==='unknown'?esc(p.reason):''}</span>`;
+ }
  function card(s){
   const g=s.decision;
   const price=g.open==null?'待确认':fixed(g.open)+'　'+pct(g.gap);
   return `<button type="button" data-plan-stock="${s.code}" class="trade-card trade-${g.state}">
     <span class="trade-title"><strong>${esc(s.name)}</strong><small>${s.code}</small>${s.sector?'<small class="trade-sector">'+esc(s.sector)+'</small>':''}<b>${labels[g.state]}</b></span>
-    <span class="trade-tags">${s.sources.map(x=>`<span>${esc(sourceText(x))}</span>`).join('')}${riskCheck.note(s.risk)}</span>
+    <span class="trade-tags">${s.firstLimit?'<span>上日首板</span>':''}${s.sources.map(x=>`<span>${esc(sourceText(x))}</span>`).join('')}${riskCheck.note(s.risk)}</span>
     ${typeof stockThemes!=='undefined'?stockThemes.preview(s.code)+(!['stop','unknown'].includes(g.state)?stockThemes.badge(s.code):''):''}
+    ${evidence(s.peers)}
     <span class="trade-values"><span>基准收盘<b>${fixed(s.close)}</b></span><span>计划高开<b>${rangesText(g)}</b></span><span>实际开盘<b>${price}</b></span></span>
     ${g.trigger?`<span>突破参考 ${fixed(g.trigger)}${g.floor?' · 支撑 '+fixed(g.floor):''}</span>`:''}
     <span class="trade-why">${esc(g.reason)} ›</span></button>`;
  }
  function render(){
   if(!isRecent()||replay())return;
-  const all=model.rows.map(readState);
-  if(typeof stockThemes!=='undefined'){stockThemes.setPlan(all);stockThemes.ensure(all)}
+  const view=snapshot(),all=model.rows.map(s=>readState(s,view));
+  if(typeof stockThemes!=='undefined'){stockThemes.setPlan(all.filter(s=>s.sources.length||['go','watch'].includes(s.decision.state)));stockThemes.ensure(all)}
   drawLow(all);
   if(!active()){
    const slot=$('planDetail');
@@ -134,16 +244,18 @@ const tradePlan=(()=>{
   const summary=$('planSummary'),counts={};
   for(const k of modes)counts[k]=all.filter(s=>s.sources.some(x=>x.mode===k)).length;
   const dual=all.filter(s=>s.sources.length>1).length,lowCount=all.filter(s=>s.sources.some(x=>x.mode!=='board')).length;
-  summary.innerHTML=`<div>计划股票<b>${all.length}</b></div><div>一进二<b>${counts.board}</b></div><div>低位发掘<b>${lowCount}</b></div><div>多组重合<b>${dual}</b></div>`;
+  summary.innerHTML=`<div>待筛股票<b>${all.length}</b></div><div>一进二<b>${counts.board}</b></div><div>低位发掘<b>${lowCount}</b></div><div>多组重合<b>${dual}</b></div>`;
   $('planBody').hidden=false;
   $('planDate').textContent=iso(model.base)+' 收盘 → '+(model.target?iso(model.target):'下一交易日');
-  const rows=all.filter(s=>which==='all'||which==='multi'&&s.sources.length>1||s.sources.some(x=>which===x.mode));
+  paintPeers(all);
+  const rows=all.filter(bySource);
   tabs.innerHTML=Object.entries(labels).map(([k,v])=>`<button data-plan-tab="${k}" aria-pressed="${filter===k}">${v} <b>${rows.filter(s=>k==='all'||s.decision.state===k).length}</b></button>`).join('');
   const shown=rows.filter(s=>filter==='all'||s.decision.state===filter);
   const order={go:0,watch:1,wait:2,unknown:3,stop:4};
   const boost=typeof stockThemes!=='undefined'&&stockThemes.rank(shown,s=>!['stop','unknown'].includes(s.decision.state));
   shown.sort((a,b)=>order[a.decision.state]-order[b.decision.state]||(boost&&!['stop','unknown'].includes(a.decision.state)?stockThemes.byPriority(a,b):0));
-  const html=shown.length?shown.map(card).join(''):empty('当前条件下暂无计划标的。');
+  const pending=['match','qualified'].includes(which)&&!model.target;
+  const html=shown.length?shown.map(card).join(''):empty(pending?'等待下一交易日 09:25 的有效开盘报价。':'当前条件下暂无匹配标的。');
   if(list.last!==html){list.innerHTML=html;list.last=html}
   const note=[...model.notes];
   if(!storageOk)note.push('浏览器无法保存，关闭页面后计划可能丢失。');
@@ -160,6 +272,8 @@ const tradePlan=(()=>{
   const g=s.decision;
   return `<div class="trade-title"><strong>${labels[g.state]}</strong><span>${iso(g.base)} 收盘 ${fixed(s.close)}</span></div>
    <p>${esc(g.reason)}。${g.open?'开盘 '+fixed(g.open)+'（'+pct(g.gap)+'），行情时间 '+g.stamp+'。':''}</p>
+   ${evidence(s.peers,true)}
+   ${s.firstLimit?'<p><b>上日首板 · 全池筛选</b>　'+rangesText(g)+'<br>同一精准概念下，至少另有两只上日涨停股高开 ≥2%。'+(!s.sources.some(x=>x.mode==='board')?' 本股来自全部首板，未列入一进二技术名单。':'')+'</p>':''}
    ${s.sources.map(x=>{
     const v=x.mode==='board'?boardRules():gapRules();
     return `<p><b>${esc(sourceText(x))}</b> · ${pct(v.low)} ～ ${pct(v.high)}<br>${esc(x.detail||x.shape||'复核次日开盘涨幅和涨停价')}${x.trigger?' · 需高于 '+fixed(x.trigger):''}</p>`
@@ -167,7 +281,7 @@ const tradePlan=(()=>{
  }
  function open(s,concept){
   modal(s.name+' '+s.code+' · 次日计划',`<div id="planDetail" data-code="${s.code}" data-base="${model.base}">${details(readState(s))}</div><section id="trend"></section><div class="action"><button data-close>返回计划</button></div>`,true);
-  mountDaily($('trend'),s,false,null,{concept,board:s.sources.some(x=>x.mode==='board')?model.base:'',launch:s.sources.some(x=>x.mode!=='board')});
+  mountDaily($('trend'),s,false,null,{concept,board:s.firstLimit?model.base:'',launch:s.sources.some(x=>x.mode!=='board')});
  }
 
  function drawLow(all){
@@ -185,23 +299,21 @@ const tradePlan=(()=>{
   const today=time.slice(0,10).replaceAll('-','');
   return days.filter(d=>d<today||d===today&&time.slice(11,16)>='15:01').at(-1);
  }
- async function assemble(base,signal,force,canScan,notes){
-  const board=boardRules(),launch=lowRules();
-  const missing=mode=>!selected(base).some(s=>s.mode===mode&&s.config===config(mode)&&!s.partial);
-  if(missing('board')||force){
-   try{
-    const d=await query('boards?view=next',{signal});
-    if(signal.aborted)return;
-    if(d.base!==base||d.cachedDates?.length||!Array.isArray(d.rows))throw Error();
-    const rows=firstBoard.screen(d.rows,scope('boardScope'),board,d);
-    const shortlist=rows.filter(s=>s.technical);
-    await riskCheck.ensure(shortlist);
-    if(signal.aborted)return;
-    const checked=firstBoard.screen(d.rows,scope('boardScope'),board,d);
-    remember(base,'board',checked.filter(s=>s.picked),checked.some(s=>s.technical&&s.risk.status==='unknown'));
-   }catch{notes.push('一进二名单未能更新。')}
+ async function loadPool(base,signal){
+  const d=await query('boards?view=next',{signal});
+  if(signal.aborted||d.base!==base||d.review||d.stale||d.cachedDates?.length||!Array.isArray(d.rows))throw Error();
+  const seen=new Map();
+  for(const r of d.rows){
+   if(!validRow(compact(r))||!Number.isInteger(r.board)||r.board<1)throw Error();
+   const prior=seen.get(r.code);
+   if(prior&&(prior.price!==r.price||prior.board!==r.board))throw Error();
+   seen.set(r.code,r);
   }
-  if(!canScan)return;
+  return [...seen.values()];
+ }
+ async function assembleLow(base,signal,force,notes){
+  const launch=lowRules();
+  const missing=mode=>!selected(base).some(s=>s.mode===mode&&s.config===config(mode)&&!s.partial);
   for(const mode of ['first','pull','base']){
    if(signal.aborted)return;
    if(!force&&!missing(mode))continue;
@@ -249,8 +361,36 @@ const tradePlan=(()=>{
    const outdated=selected(base).some(x=>x.config!==config(x.mode));
    const incomplete=selected(base).length<4||selected(base).some(s=>s.partial);
    const build=!model||model.base!==base||force||upcoming&&(outdated||incomplete&&Date.now()-model.built>60000);
-   if(build)await assemble(base,signal,force,upcoming,notes);
+   let pool=model?.pool;
+   if(!pool||force||model.checked.slice(0,10)!==time.slice(0,10)){
+    try{pool=await loadPool(base,signal)}
+    catch{pool=null}
+   }
    if(signal.aborted)return;
+   if(!pool)notes.push('涨停池未核实，首板暂停通过。');
+   const ask=today>base&&weekday&&t>='09:25'&&t<'15:01';
+   const auction=ask&&t<'09:30'&&forceRiskDate!==today;
+   if(auction&&model){model.stale=true;render()}
+   const codes=(pool||[]).map(r=>r.code);
+   // Warm precise concepts for all yesterday's limit-ups before the auction.
+   const themeTask=pool&&today>base&&weekday&&t>='09:10'&&t<'15:01'&&typeof stockThemes!=='undefined'
+    ?stockThemes.auctionMembers(codes,signal).catch(()=>null):null;
+   const initial=merge(selected(base),pool);
+   const riskTask=riskCheck.ensure(initial,force||auction);
+   if(build&&upcoming)await assembleLow(base,signal,force,notes);
+   if(signal.aborted)return;
+   const members=await themeTask;
+   if(signal.aborted)return;
+   if(ask&&pool&&!members)notes.push('同题材资料未核全，首板暂停通过。');
+   const rec=selected(base).find(x=>x.mode==='board');
+   const refreshBoard=pool&&(force||!rec||rec.partial||rec.config!==config('board'));
+   if(refreshBoard&&upcoming)await riskTask;
+   if(signal.aborted)return;
+   function saveBoard(){
+    const rated=firstBoard.screen(pool,scope('boardScope'),boardRules(),{base});
+    remember(base,'board',rated.filter(s=>s.picked),rated.some(s=>s.technical&&s.risk.status==='unknown'));
+   }
+   if(refreshBoard)saveBoard();
    const saved=selected(base);
    for(const mode of modes){
     const record=saved.find(r=>r.mode===mode);
@@ -258,29 +398,33 @@ const tradePlan=(()=>{
     else if(record.partial)notes.push(name[mode]+'有部分数据未核全。');
     else if(record.config!==config(mode))notes.push(name[mode]+'沿用原收盘名单。');
    }
-   const rows=merge(saved);
-   if(!rows.length&&!saved.length)throw Error();
-   const ask=today>base&&weekday&&t>='09:25';
+   const rows=merge(saved,pool);
+   if(!pool&&!rows.length&&!saved.length)throw Error();
    const quotes={};
    if(ask){
-    if(active())status.textContent='核对开盘价与最新公告…';
-    for(let i=0;i<rows.length;i+=70){
-     const codes=rows.slice(i,i+70).map(s=>s.code);
-     Object.assign(quotes,await query('quotes?codes='+codes.join(','),{signal}));
-    }
+    if(active())status.textContent='核对全部涨停股的开盘价与最新公告…';
+    const requested=[...new Set([...codes,...rows.map(s=>s.code)])],batches=[];
+    for(let i=0;i<requested.length;i+=70)batches.push(requested.slice(i,i+70));
+    const parts=await lowScan.mapLimited(batches,3,signal,group=>query('quotes?codes='+group.join(','),{signal}));
+    if(parts.some(v=>!v))notes.push('部分开盘报价未取得，请刷新核对。');
+    Object.assign(quotes,...parts);
    }
    if(signal.aborted)return;
-   const auction=ask&&t<'09:30'&&forceRiskDate!==today;
-   if(auction&&model){model.stale=true;render()}
-   await riskCheck.ensure(rows,force||auction);
-   if(signal.aborted)return;
    if(auction)forceRiskDate=today;
-   const target=ask&&(days.includes(today)||Object.values(quotes).some(q=>q.stamp?.startsWith(today)&&q.stamp.slice(8)>='092500'))?today:'';
+   const target=ask&&(days.includes(today)||Object.values(quotes).some(q=>typeof q?.stamp==='string'&&q.stamp.startsWith(today)&&q.stamp.slice(8)>='092500'))?today:'';
    const stale=Boolean(target&&days.some(d=>d>base&&d<target))||target!==''&&now().slice(11,16)>='15:01';
    if(stale)notes.push('收盘日期尚未同步，暂停复核。');
    if(day()!==today||baseFor(days,now())!==base)throw Error();
-   model={base,days,rows,quotes,target,notes,stale,checked:now(),time:Date.now(),built:build?Date.now():model.built};
+   model={base,days,rows,pool,members,quotes,target,notes,stale,checked:now(),time:Date.now(),built:build?Date.now():model.built};
    failure='';
+   // Continue updating quotes while individual disclosures are checked.
+   if(refreshBoard&&!upcoming)Promise.resolve(riskTask).then(()=>{
+    if(signal.aborted||model?.base!==base||model.pool!==pool)return;
+    saveBoard();
+    model.rows=merge(selected(base),pool);
+    if(!selected(base).find(s=>s.mode==='board')?.partial)model.notes=model.notes.filter(n=>n!=='一进二有部分数据未核全。');
+    render();
+   });
   }catch{
    if(signal.aborted)return;
    failure='未取得完整的交易日或开盘行情，暂停复核。请刷新重试。';
@@ -291,14 +435,17 @@ const tradePlan=(()=>{
  }
  function rulesText(){
   const a=boardRules(),b=gapRules();
-  $('planRules').textContent=`一进二 ${pct(a.low)}～${pct(a.high)}　低位 ${pct(b.low)}～${pct(b.high)}`;
+  $('planRules').textContent=`首板 ${pct(a.low)}～${pct(a.high)}　低位 ${pct(b.low)}～${pct(b.high)}`;
  }
  function help(){
   const p=gapRules();
   modal('次日竞价规则',`<form id="planForm"><h3>低位发掘 · 开盘涨幅区间</h3>
    <div class="details"><label>下限（%）<input name="min" type="number" value="${p.low}" step="0.1" min="-20" max="20" required></label>
     <label>上限（%）<input name="max" type="number" value="${p.high}" step="0.1" min="-20" max="20" required></label></div>
-   <p>一进二沿用战法页的设置。多组入选取区间交集，含端点。缩量回调、横盘蓄势需高于各自突破价，炸板需收复原涨停价。低位默认 1%～5% 为经验设置，未经胜率验证。</p>
+   <p><b>首板竞价</b> 覆盖上个交易日沪深涨停池的全部首板，含创业板、科创板，不受一进二技术评分和市场选择限制。剔除 ST、退市和 N/C 标识。</p>
+   <p>按东方财富当前精准概念逐一统计，排除宽泛标签。同一概念下至少另外 2 只上日涨停股今日高开 ≥2%，含首板和连板。按代码去重，排除本股，不跨概念凑数。开盘涨幅按开盘价相对昨收计算。</p>
+   <p>“题材达标”只核对其他股票。“首板通过”还要通过本股竞价与风控，09:30 后显示“复盘符合”。</p>
+   <p>全部首板沿用一进二战法页的高开设置。多组入选取区间交集，含端点。缩量回调、横盘蓄势需高于各自突破价，炸板需收复原涨停价。低位默认 1%～5% 为经验设置，未经胜率验证。</p>
    <p>按北京时间 09:25 至 09:30 的当日开盘报价复核。须有成交量和有效涨停价，昨收要与计划相符。开盘涨停、超出区间、跌破支撑、重大风险均不参与。公告或报价缺失、过期时不判通过。09:30 后只核对开盘结果。</p>
    <p>同一竞价状态下，优先与最高板共用活跃主线的股票，再看其他主线。仅对照近期市场，暂停复核和不参与的股票不加权。概念和相关消息不能证明涨停原因。</p>
    <p>开盘价来自公开报价，无法保证每只股票在集合竞价撮合成交。条件符合也不保证可以买到或盈利，网页不会下单。</p>
@@ -327,7 +474,14 @@ const tradePlan=(()=>{
   else if(!model&&settings.rate&&!document.hidden&&(now().slice(11,16)>='15:01'||now().slice(11,16)<'09:15'))update();
  }
  $('planSettings').onclick=help;
- $('planSource').onchange=e=>{which=e.target.value;filter='all';render()};
+ function chooseSource(key){
+  which=key;filter='all';$('planSource').value=key;render();
+ }
+ $('planSource').onchange=e=>chooseSource(e.target.value);
+ $('peerPanel').onclick=e=>{
+  const k=e.target.closest('[data-peer-view]')?.dataset.peerView;
+  if(k)chooseSource(which===k?'all':k);
+ };
  tabs.onclick=e=>{const k=e.target.closest('[data-plan-tab]')?.dataset.planTab;if(k){filter=k;render()}};
  const click=e=>{
   const code=e.target.closest('[data-plan-stock]')?.dataset.planStock;
@@ -366,5 +520,5 @@ const tradePlan=(()=>{
   const s=model?.rows.find(x=>x.code===code);
   if(s)open(s);
  }
- return {collectLow,collectBoard,inline,gate,merge,baseFor,update,openCode};
+ return {collectLow,collectBoard,inline,gate,merge,baseFor,update,openCode,peerGroups,confirmPeers};
 })();

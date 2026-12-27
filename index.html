@@ -20,15 +20,15 @@
 <script src="risk.js?v=9" defer></script>
 <script src="intraday.js?v=8" defer></script>
 <script src="daily-analysis.js?v=8" defer></script>
-<script src="themes.js?v=9" defer></script>
+<script src="themes.js?v=10" defer></script>
 <script src="app.js?v=9" defer></script>
 <script src="board.js?v=9" defer></script>
 <script src="launch.js?v=9" defer></script>
 <script src="portfolio.js?v=7" defer></script>
 <script src="mobile.js?v=8" defer></script>
-<link rel="stylesheet" href="plan.css?v=9">
+<link rel="stylesheet" href="plan.css?v=10">
 <link rel="stylesheet" href="theme.css?v=8">
-<script src="plan.js?v=9" defer></script>
+<script src="plan.js?v=10" defer></script>
 <script src="interface.js?v=8" defer></script>
 </head>
 <body>
@@ -135,9 +135,19 @@
     <div id="planDate"></div><div id="planRules"></div>
     <div id="planStatus" role="status">正在汇总收盘名单…</div>
     <div id="planBody" hidden>
+      <section id="peerPanel" aria-label="全部首板同题材竞价筛选">
+       <div class="peer-head"><h3>首板竞价 · 同题材验证</h3><span id="peerPool"></span></div>
+       <p>同一题材至少另有 2 只上日涨停股，今天高开 ≥2%。</p>
+       <div class="peer-actions" role="group" aria-label="筛选首板">
+        <button type="button" data-peer-view="pool">全部首板<strong>—</strong></button>
+        <button type="button" data-peer-view="match">题材达标<strong>—</strong></button>
+        <button type="button" data-peer-view="qualified"><span>首板通过</span><strong>—</strong></button>
+       </div>
+       <div id="peerNote"></div>
+      </section>
       <div id="planSummary"></div>
       <div class="trade-head"><h3>开盘复核</h3>
-       <select id="planSource" aria-label="按计划来源筛选"><option value="all">全部来源</option><option value="multi">多组重合</option><option value="board">一进二</option><option value="first">首板启动</option><option value="pull">缩量回调</option><option value="base">横盘蓄势</option></select>
+       <select id="planSource" aria-label="按计划来源筛选"><option value="all">全部来源</option><option value="pool">全部首板</option><option value="match">题材达标</option><option value="qualified">首板通过</option><option value="multi">多组重合</option><option value="board">一进二</option><option value="first">首板启动</option><option value="pull">缩量回调</option><option value="base">横盘蓄势</option></select>
       </div>
       <div id="planTabs" role="group" aria-label="按竞价结果筛选"></div>
       <div id="planNotes" role="status"></div>

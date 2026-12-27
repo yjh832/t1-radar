@@ -204,6 +204,16 @@
   if(parts.some(p=>!p))throw Error();
   return new Map(codes.map(c=>[c,narrowCache.get(day()+c)]));
  }
+ // Measure yesterday's whole pool independently of the current ladder or hot rankings.
+ async function auctionMembers(codes,signal){
+  const ctrl=new AbortController(),stop=()=>ctrl.abort(),timer=setTimeout(stop,12000);
+  signal.addEventListener('abort',stop,{once:true});
+  try{
+   if(signal.aborted)throw Error();
+   const members=await loadMembers(codes,ctrl.signal);
+   return new Map(codes.map(c=>[c,members.get(c).filter(label=>!general.test(label))]));
+  }finally{clearTimeout(timer);signal.removeEventListener('abort',stop)}
+ }
  function changed(){
   if(document.hidden)return;
   paintBars();
@@ -512,6 +522,6 @@
   },30000);
  }
  document.addEventListener('DOMContentLoaded',start,{once:true});
- return {preview,ensure,mount,ingest,rank,byPriority,priority,badge,setPlan,analyze};
+ return {preview,ensure,mount,ingest,rank,byPriority,priority,badge,setPlan,analyze,auctionMembers};
 })();
 
