@@ -229,6 +229,8 @@ const tradePlan=(()=>{
   $('planPickAll').disabled=!shownRows.length;
   $('planPickAll').textContent=n&&n===shownRows.length?'清空':'全选';
   $('planExport').disabled=!n;
+  $('planTHS').disabled=!n;
+  $('planTHSCount').textContent=n+' 只';
   $('planExportLabel').textContent=(selecting?'导出已选':'一键导出')+' CSV · '+n+' 只';
  }
  function showExport(shown){
@@ -289,14 +291,19 @@ const tradePlan=(()=>{
   });
   return '\uFEFF'+[header,...lines].map(line=>line.map(csvCell).join(',')).join('\r\n')+'\r\n';
  }
- $('planExport').onclick=()=>{
+ function currentSelection(){
   if(!active()||!isRecent()||replay())return;
   const prior=exportRows().map(s=>s.code).sort().join(',');
   render();
   const rows=exportRows();
   if(!rows.length||prior!==rows.map(s=>s.code).sort().join(',')){
-   toast('列表刚刚更新，请核对数量后再导出');return;
+   toast('列表刚刚更新，请核对数量后再操作');return;
   }
+  return rows;
+ }
+ $('planExport').onclick=()=>{
+  const rows=currentSelection();
+  if(!rows)return;
   try{
    const at=now(),stamp=at.replace(/[-:]/g,'').replace(' ','-');
    const file=new Blob([planCsv(rows,at)],{type:'text/csv;charset=utf-8'});
@@ -308,6 +315,73 @@ const tradePlan=(()=>{
    toast('已生成 '+rows.length+' 只标的的 CSV，可发到对话中分析');
   }catch{toast('文件生成失败，请刷新页面后重试')}
  };
+ // Transfer only explicitly displayed six-digit A-share codes. Never report an account write.
+ function thsList(){
+  const rows=currentSelection();
+  if(!rows)return;
+  const codes=[...new Set(rows.map(s=>s.code))];
+  if(codes.length!==rows.length||codes.some(c=>typeof c!=='string'||!/^(?:00|30|60|68)\d{4}$/.test(c))){
+   toast('有重复或无效的股票代码，请刷新后再试');return;
+  }
+  const text=codes.join('\n'),date=model.base,at=now();
+  const source=$('planSource').selectedOptions[0].textContent+' · '+labels[filter]+(selecting?' · 手动勾选':'');
+  const n=codes.length;
+  const state=rows.reduce((a,s)=>{const label=s.decision.reviewOk?'复盘符合':labels[s.decision.state];a[label]=(a[label]||0)+1;return a},{});
+  const summary=Object.entries(state).map(([label,count])=>label+' '+count).join(' · ');
+  const review=rows.map(s=>`<li><span>${s.code}</span><b>${esc(s.name)}</b><small>${s.decision.reviewOk?'复盘符合':labels[s.decision.state]}</small></li>`).join('');
+  const link='https://www.iwencai.com/screener/result?w='+encodeURIComponent(codes.join('，'))+'&querytype=stock';
+  modal('同花顺自选 · '+n+' 只',`<section id="thsTransfer">
+   <div class="ths-meta">${iso(date)} 收盘 · ${esc(source)}</div>
+   <div class="ths-summary">${esc(summary)}</div>
+   <p id="thsStatus" role="status">正在复制股票代码…</p>
+   <p>切换到已登录的同花顺，进入「自选」。如出现识别提示，核对股票后确认添加。也可以在导入自选时选择粘贴。</p>
+   <details id="thsPreview"><summary>核对 ${n} 只股票 · ${at.slice(11,16)} 名单</summary><ul>${review}</ul></details>
+   <label id="thsManual" hidden>长按全选并复制，每行一只<textarea id="thsCodes" readonly spellcheck="false" rows="4" aria-label="股票代码">${text}</textarea></label>
+   <div class="ths-buttons"><button type="button" class="accent" id="thsCopy">重新复制</button><button type="button" id="thsText">下载 TXT</button></div>
+   <div class="ths-more">${link.length<2000?`<a id="thsQuery" href="${esc(link)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">在同花顺问财核对 ${n} 只代码 ↗</a>
+    <small>点击后仅将股票代码带到问财。登录后请比对结果，再选择加入自选。</small>`:''}
+    <small>各版本入口可能不同。支持文件导入时可选 TXT。以同花顺账户的自选列表为准。</small>
+   </div>
+   <div class="action"><button type="button" data-close>返回计划</button></div>
+  </section>`);
+  const note=$('thsStatus'),manual=$('thsManual'),area=$('thsCodes'),copy=$('thsCopy');
+  function selectCodes(){
+   manual.hidden=false;
+   area.focus({preventScroll:true});area.select();area.setSelectionRange(0,text.length);
+  }
+  async function copyCodes(){
+   copy.disabled=true;
+   let ok=false;
+   try{
+    await navigator.clipboard.writeText(text);
+    ok=true;
+   }catch{
+    if(!note.isConnected||!$('dialog').open)return;
+    selectCodes();
+    try{ok=document.execCommand('copy')}catch{}
+   }
+   if(!note.isConnected)return;
+   copy.disabled=false;manual.hidden=ok;
+   note.textContent=ok?'已复制 '+n+' 只代码，请到同花顺确认添加。':'浏览器未能自动复制，请长按下方代码复制。';
+   note.className=ok?'copied':'manual';
+   copy.textContent=ok?'重新复制':'重试复制';
+  }
+  copy.onclick=copyCodes;
+  $('thsText').onclick=()=>{
+   try{
+    const a=document.createElement('a');
+    a.download='T1-同花顺自选-'+date+'-'+n+'只.txt';
+    a.href=URL.createObjectURL(new Blob([codes.join('\r\n')+'\r\n'],{type:'text/plain;charset=utf-8'}));
+    document.body.append(a);
+    try{a.click()}finally{a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
+    note.textContent='已生成 '+n+' 只代码的 TXT，请在同花顺导入并确认。';
+   }catch{
+    note.textContent='无法下载，请复制下方股票代码。';selectCodes();
+   }
+  };
+  void copyCodes();
+ }
+ $('planTHS').onclick=thsList;
  function card(s){
   const g=s.decision;
   const price=g.open==null?'待确认':fixed(g.open)+'　'+pct(g.gap);
