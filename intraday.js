@@ -243,5 +243,5 @@ const intraday=(()=>{
   else update();
   return {select};
  }
- return {mount,parse,unpack};
+ return {mount,parse,unpack,archive};
 })();

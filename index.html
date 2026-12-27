@@ -18,13 +18,15 @@
 <link rel="stylesheet" href="launch.css?v=8">
 <script src="seed.js?v=4"  defer></script>
 <script src="risk.js?v=9" defer></script>
-<script src="intraday.js?v=8" defer></script>
+<script src="intraday.js?v=15" defer></script>
 <script src="daily-analysis.js?v=8" defer></script>
 <script src="themes.js?v=11" defer></script>
 <script src="app.js?v=9" defer></script>
 <script src="board.js?v=9" defer></script>
 <script src="launch.js?v=9" defer></script>
 <script src="portfolio.js?v=7" defer></script>
+<script src="holding-auction.js?v=15" defer></script>
+<link rel="stylesheet" href="holding-auction.css?v=15">
 <script src="mobile.js?v=8" defer></script>
 <link rel="stylesheet" href="plan.css?v=14">
 <link rel="stylesheet" href="theme.css?v=8">
@@ -173,7 +175,20 @@
     <p class="plan-tip">收盘后在本机汇总。下一交易日 09:25～09:30 按开盘报价和最新风险判断。09:30 后仅复核开盘结果。符合条件仍需确认能否成交。</p>
     <div class="trade-links"><a href="#launch">低位发掘 ›</a><a href="#board">一进二战法 ›</a></div>
   </section>
-  <section id="portfolio" aria-label="持仓优化" hidden><div id="holdHome"></div><div id="insights"></div></section>
+  <section id="portfolio" aria-label="持仓优化" hidden><section id="holdingAuction" aria-labelledby="haTitle">
+    <div class="ha-top"><h2 id="haTitle">持仓次日竞价观察</h2><button id="haRefresh" class="text" type="button">重新核对</button></div>
+    <span id="haPhase"></span><p id="haHelp"></p>
+    <div id="haCards"></div>
+    <details class="ha-guide"><summary>回测规则与补录历史竞价量</summary>
+     <p>按单只股票回看此前最多 250 个交易日，不含观察日。开盘相对昨收的涨幅相差不超过 1 个百分点，涨跌幅绝对值超过 0.3% 时要求方向一致。竞价量占昨成交量的比例为本次的 ⅔ 至 1.5 倍。</p>
+     <p>收高指收盘价高于当日开盘价。最高、最低和收盘变化均为各相似日相对开盘的涨跌幅中位数，不计费用。收高率是历史频率。</p>
+     <p>真实竞价匹配不足 8 次时单列 09:30 首点对照。首点可能含连续交易，不能当作竞价量。真实样本中至少 62.5% 收低且中位跌幅达到 0.5% 才提示减仓条件。持仓风险和行情时效优先。</p>
+     <p>仅在当前设备保存。可导入 UTF-8 CSV，表头为 代码,日期,竞价量手。每行填写持仓的六位代码、YYYY-MM-DD 日期与 09:25 成交手数。仅使用 09:25 至 09:29 的成交快照，自动记录优先。</p>
+     <label>补录竞价量 <input type="file" id="haImport" accept=".csv,text/csv"></label>
+     <div id="haMessage" role="status"></div>
+    </details>
+   </section>
+   <div id="holdHome"></div><div id="insights"></div></section>
   <footer><span id="footSource">腾讯行情 · 东方财富快讯 · 北京时间</span><button class="text" id="explain">数据与评分说明</button></footer>
 </main>
 <dialog id="dialog" aria-labelledby="heading"><div class="modalHead"><h2 id="heading"></h2><button class="close" data-close aria-label="关闭">×</button></div><div id="content"></div></dialog>
