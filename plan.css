@@ -39,7 +39,7 @@
 #launchPlan details[open]{width:100%}
 .plan-inline{color:var(--wine)}
 @media(max-width:890px){
- header .model-nav{grid-template-columns:repeat(4,minmax(0,1fr));gap:2px}
+ header .model-nav{grid-template-columns:repeat(3,minmax(0,1fr));gap:2px}
  header .model-nav a{font-size:13px;padding:8px 1px}
  #planTabs{grid-template-columns:repeat(3,minmax(0,1fr))}
  #planSummary>button{font-size:11.5px;padding:8px}
@@ -164,6 +164,15 @@ button.pair-plan{display:block;width:100%;padding:6px 9px;text-align:left;font-s
 #auctionPanel p{margin:4px 0 8px;color:var(--ink)}
 #auctionNote{color:var(--sub);margin-top:6px}
 .auction-steps,.cross-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.auction-steps{grid-template-columns:repeat(4,minmax(0,1fr))}
+.auction-steps button:last-child{border-color:#cc9875;background:#fcf0df}
+.cross-checks{display:flex;gap:5px 10px;align-items:baseline;flex-wrap:wrap;padding-top:6px;border-top:1px solid #e5d5c4;font-size:12px}
+.cross-checks em{font-style:normal;color:var(--ink);font-weight:600}
+.cross-checks .weak{color:var(--wine)}
+.cross-note{line-height:1.65}
+#planForm .cross-fields input{padding-inline:8px}
+#planForm .cross-fields+small{display:block;margin-top:8px;color:var(--sub);line-height:1.65}
+@media(max-width:370px){.auction-steps{gap:3px}.auction-steps button[data-stage]{font-size:11px;padding-inline:1px}}
 .auction-steps button{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:3px 6px;min-height:44px;padding:5px 3px;border:1px solid #e4cbb5;border-radius:10px;color:var(--wine);background:#fffdf8;font-size:12px}
 .auction-steps button:disabled{cursor:default;color:var(--sub);opacity:1}
 .auction-steps button[aria-pressed=true]{background:var(--active);color:#fffaf3;border-color:var(--wine)}

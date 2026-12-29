@@ -21,9 +21,6 @@
  }
  document.querySelector('.trio').before(jump);
  if(!('Notification'in window)||window.matchMedia('(max-width:820px)').matches)$('push').hidden=true;
- const action=document.createElement('a');
- action.textContent='分析持仓 →';action.href='#holdings';action.className='hold-quick';
- document.querySelector('.holdings h2').after(action);
  const file=document.createElement('input');
  file.type='file';file.accept='application/json,.json';file.hidden=true;
  $('myPositions').append(file);

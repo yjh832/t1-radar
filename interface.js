@@ -11,7 +11,7 @@
   const active=nav.querySelector('[aria-current=page]');
   nav.style.setProperty('--slot',Math.max(0,[...nav.children].indexOf(active)));
   const route=location.hash;
-  const view=({'#board':'board','#launch':'launch','#plan':'plan','#holdings':'portfolio'})[route]||'eventDashboard';
+  const view=({'#board':'board','#launch':'launch','#plan':'plan'})[route]||'eventDashboard';
   if(view==='eventDashboard'){
    [$('indexTape'),$('myPositions'),...document.querySelectorAll('.trio>.panel')].forEach((el,i)=>rise(el,i*44));
   }else rise($(view),0);

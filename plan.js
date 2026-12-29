@@ -66,15 +66,17 @@ const tradePlan=(()=>{
   ['low','低位下限（%）',-20,20,0.1],['high','低位上限（%）',-20,20,0.1],
   ['volume','竞价占昨量 ≥（%）',0.1,100,0.1],['money','成交额 ≥（万元）',0,1000000,1],
   ['strong','高开达到（%）',0,20,0.1],['strongVol','此时占昨量 ≥（%）',0.1,100,0.1],
-  ['buy','五档买盘占比 ≥（%）',0,100,0.1]
+  ['buy','五档买盘占比 ≥（%）',0,100,0.1],['normal','占五日中位量 ≥（%）',0.1,100,0.1],
+  ['near','前两档买盘 ≥（%）',0,100,0.1],['single','单档委买占比 ≤（%）',20,100,0.1]
  ];
  const validRules=p=>p&&auctionFields.every(([k,,min,max])=>Number.isFinite(p[k])&&p[k]>=min&&p[k]<=max)&&
   p.boardLow<p.boardHigh&&p.low<p.high&&p.strongVol>=p.volume;
  function rules(){
   const board=boardRules(),low=gapRules();
   const fallback={boardLow:board.low,boardHigh:board.high,low:low.low,high:low.high,volume:2,money:500,strong:4,strongVol:3,buy:50};
-  const p=read('planAuction.v1',null);
-  return validRules(p)?p:fallback;
+  const next={normal:1.5,near:45,single:70};
+  const p={...next,...read('planAuction.v1',null)};
+  return validRules(p)?p:{...fallback,...next};
  }
  const priceRange=(item,p)=>item.mode==='board'?{low:p.boardLow,high:p.boardHigh}:p;
  function depth(levels,direction){
@@ -126,27 +128,38 @@ const tradePlan=(()=>{
  // Require an exact session and closing price. Do not fall back to the latest daily bar.
  const baseline=new Map(),loadingBars=new Set();
  const lotKey=(s,base)=>base+'-'+s.code+'-'+s.close;
- function priorLots(s,base){
-  const id=lotKey(s,base);
-  return baseline.get(id)?.lots??null;
+ // Five completed sessions ending at the plan's close. Ignore any current intraday bar.
+ function historyVolume(bars,s,base,days){
+  const expected=days.filter(d=>d<=base).slice(-5);
+  const byDay=new Map();
+  for(const bar of bars){
+   if(!Array.isArray(bar)||typeof bar[0]!=='string')continue;
+   const date=bar[0].replaceAll('-','');
+   if(!expected.includes(date))continue;
+   byDay.set(date,byDay.has(date)?null:bar);
+  }
+  const last=byDay.get(base);
+  if(!last||!positive(last[2])||Math.abs(last[2]-s.close)>.005||!positive(last[5]))return {};
+  const amounts=expected.map(d=>byDay.get(d)?.[5]);
+  const median=amounts.length===5&&amounts.every(positive)?amounts.sort((a,b)=>a-b)[2]:null;
+  return {lots:last[5],median};
  }
- async function prepareLots(rows,base,signal,force){
+ async function prepareLots(rows,base,days,signal,force){
   const todo=rows.filter(s=>{
    const id=lotKey(s,base),entry=baseline.get(id);
-   return !loadingBars.has(id)&&(!entry||!entry.lots&&(force||Date.now()-entry.at>30000));
+   return !loadingBars.has(id)&&(!entry||!entry.median&&(force||Date.now()-entry.at>30000));
   });
   if(!todo.length)return;
   for(const s of todo)loadingBars.add(lotKey(s,base));
   try{
    await lowScan.mapLimited(todo,4,signal,async s=>{
     const id=lotKey(s,base);
-    let lots=null;
+    let values={};
     try{
      const bars=await query('recent-bars?codes='+s.code,{signal});
-     const found=bars.filter(b=>Array.isArray(b)&&b[0]===iso(base));
-     if(found.length===1&&positive(found[0][5])&&positive(found[0][2])&&Math.abs(found[0][2]-s.close)<=.005)lots=found[0][5];
+     values=historyVolume(bars,s,base,days);
     }finally{
-     if(!signal.aborted)baseline.set(id,{at:Date.now(),lots});
+     if(!signal.aborted)baseline.set(id,{at:Date.now(),...values});
     }
    });
   }catch{/* Cancellation leaves unverified rows pending. */}
@@ -155,13 +168,14 @@ const tradePlan=(()=>{
    if(model?.base===base&&!signal.aborted&&routes())render();
   }
  }
- function gate(s,quote,risk,base,clock,p,available,lots,recorded){
+ function gate(s,quote,risk,base,clock,p,available,volume,recorded){
+  const {lots=null,median=null}=volume||{};
   const today=clock.slice(0,10).replaceAll('-',''),time=clock.slice(11,19),weekday=![0,6].includes(new Date(clock.slice(0,10)).getUTCDay());
   const ranges=s.sources.map(x=>priceRange(x,p));
   const min=Math.max(...ranges.map(x=>x.low)),max=Math.min(...ranges.map(x=>x.high));
   const trigger=Math.max(0,...s.sources.map(x=>x.trigger||0)),floor=Math.max(0,...s.sources.map(x=>x.floor||0));
   const review=base<today&&weekday&&time>='09:30:00';
-  const result={min,max,trigger,floor,base,open:null,gap:null,stamp:'',review,lots,settings:p};
+  const result={min,max,trigger,floor,base,open:null,gap:null,stamp:'',review,lots,median,settings:p};
   const answer=(state,reason)=>({...result,state,reason});
   if(!ranges.length||s.mismatch||!validDate(base)||base>today)return answer('unknown','来源日期或收盘价不一致');
   if(risk?.status==='block'||/ST|退/i.test(String(quote?.name||s.name).normalize('NFKC').replace(/\s/g,'')))return answer('stop','风险剔除 · '+(risk?.reasons?.[0]||'风险警示'));
@@ -184,9 +198,14 @@ const tradePlan=(()=>{
   const bid=depth(q.bids,-1),ask=depth(q.asks,1);
   const buy=bid&&ask?100*bid/(bid+ask):null;
   const ratio=positive(lots)?100*q.vol/lots:null;
+  const relative=positive(median)?100*q.vol/median:null;
+  const frontBid=bid?q.bids[0][1]+q.bids[1][1]:null;
+  const frontAsk=ask?q.asks[0][1]+q.asks[1][1]:null;
+  const near=frontBid&&frontAsk?100*frontBid/(frontBid+frontAsk):null;
+  const single=bid?100*Math.max(...q.bids.map(level=>level[1]))/bid:null;
   const required=gap>=p.strong?p.strongVol:p.volume;
   const money=q.vol*q.open/100;
-  Object.assign(result,{open:q.open,gap,stamp,vol:q.vol,money,ratio,required,bid,ask,buy});
+  Object.assign(result,{open:q.open,gap,stamp,vol:q.vol,money,ratio,required,bid,ask,buy,relative,near,single});
   if(q.open>=q.cap-.001)return answer('stop','涨停价开盘，无法确认成交机会');
   if(floor&&q.open<floor)return answer('stop','开盘跌破计划支撑');
   if(gap>max||gap<min)return answer('stop',gap>max?'开盘涨幅超过上限':'开盘涨幅低于下限');
@@ -194,13 +213,18 @@ const tradePlan=(()=>{
   if(!positive(ratio))return answer('unknown','昨日成交量或收盘价待核实');
   if(ratio<required)return answer('stop',(gap>=p.strong?'高开量能不足':'竞价量不足')+'，需达到昨量的 '+required+'%');
   if(money<p.money)return answer('stop','撮合成交额不足 '+p.money+' 万元');
+  if(!positive(relative))return answer('unknown','近 5 个交易日的成交量未核全');
+  if(relative<p.normal)return answer('stop','竞价量未达到五日成交量中位数的 '+p.normal+'%');
   result.volumeOK=true;
   if(!positive(buy))return answer('unknown','五档买卖盘缺失或异常，等待完整报价');
   if(buy<p.buy)return answer('stop','五档买盘占比低于 '+p.buy+'%');
+  if(near<p.near)return answer('watch','前两档买盘占比低于 '+p.near+'%，仅观察');
+  if(single>p.single)return answer('watch','委买量过于集中，单档占比超过 '+p.single+'%');
   result.bookOK=true;
   if(trigger&&q.open<=trigger)return answer('watch','开盘未越过突破参考价');
+  result.finalOK=true;
   if(review)return {...answer('watch','按当前规则复盘，竞价条件达标'),reviewOk:true};
-  return answer('go','开盘涨幅、量价、五档买盘和风险核查均达标');
+  return answer('go','涨幅、量能、近两档与五档买盘、风险核查均达标');
  }
  const selected=base=>modes.map(mode=>records.find(s=>s.mode===mode&&s.base===base)).filter(Boolean);
  const rangesText=g=>g.min>g.max?'无交集':signed(g.min)+'% ～ '+signed(g.max)+'%';
@@ -212,7 +236,7 @@ const tradePlan=(()=>{
  }
  function readState(s,view=snapshot()){
   const risk=riskCheck.readRisk(s,{base:model.base});
-  const decision=gate(s,model.quotes[s.code],risk,model.base,view.clock,view.p,view.available,priorLots(s,model.base),view.book[s.code]);
+  const decision=gate(s,model.quotes[s.code],risk,model.base,view.clock,view.p,view.available,baseline.get(lotKey(s,model.base)),view.book[s.code]);
   return {...s,risk,decision};
  }
 
@@ -234,12 +258,15 @@ const tradePlan=(()=>{
  const bySource=s=>which==='model'||which==='low'&&inLow(s)||
   which==='multi'&&s.sources.length>1||s.sources.some(x=>which===x.mode);
  let stage='';
- const stages={priceOK:'涨幅达标',volumeOK:'量价达标',bookOK:'买盘达标'};
+ const stages={priceOK:'涨幅达标',volumeOK:'量价达标',bookOK:'买盘达标',finalOK:'最终符合'};
  function paintAuction(rows,view){
   const clock=view.clock,t=clock.slice(11,16),p=view.p;
   const before=model.base===day()||t<'09:25'||[0,6].includes(new Date(clock.slice(0,10)).getUTCDay());
   const review=!before&&t>='09:30';
   const recorded=rows.filter(s=>s.decision.stamp).length;
+  stages.finalOK=review?'复盘符合':'最终符合';
+  $('finalTitle').textContent=stages.finalOK;
+  $('auctionExtra').textContent='占五日中位量 ≥ '+p.normal+'% · 前两档买盘 ≥ '+p.near+'% · 单档 ≤ '+p.single+'%';
   $('auctionTime').textContent=before?'09:25 开始':review?'竞价复盘':'正在复核';
   $('auctionLine').textContent='成交额 ≥ '+p.money+' 万元 · 五档买盘占比 ≥ '+p.buy+'%';
   $('auctionStrength').textContent='竞价占昨量 ≥ '+p.volume+'%，高开 ≥ '+p.strong+'% 时需 ≥ '+p.strongVol+'%。';
@@ -259,10 +286,13 @@ const tradePlan=(()=>{
   const pctText=n=>Number.isFinite(n)?fixed(n,2)+'%':'待核';
   const lots=n=>positive(n)?n.toLocaleString('zh-CN')+' 手':'待核';
   const depthLine=g.buy!=null?'<span class="depth-track" aria-hidden="true"><i style="width:'+g.buy.toFixed(2)+'%"></i></span>':'';
-  const note=detail?'<span class="cross-note">昨量 '+lots(g.lots)+'，本次占比要求 ≥ '+g.required+'%。成交额按撮合价和手数折算。买卖盘为撮合后五档委托，可能撤单。</span>':'';
+  const p=g.settings;
+  const item=(label,n,limit,max=false)=>'<span>'+label+' <em class="'+(n!=null&&(max?n>limit:n<limit)?'weak':'')+'">'+pctText(n)+'</em></span>';
+  const checks='<span class="cross-checks">'+item('占五日中位量',g.relative,p.normal)+item('前两档买盘',g.near,p.near)+item('最大单档',g.single,p.single,true)+'</span>';
+  const note=detail?'<span class="cross-note">昨量 '+lots(g.lots)+'，竞价占比需 ≥ '+g.required+'%。近五日成交量中位数 '+lots(g.median)+'，竞价占比需 ≥ '+p.normal+'%。买卖各前两档中买盘需 ≥ '+p.near+'%，五档委买中最大一档需 ≤ '+p.single+'%。成交额按撮合价和手数估算，委托可能撤销。</span>':'';
   return '<span class="cross-data"><span class="cross-head">'+(g.review?'复盘快照':'竞价撮合')+' · '+g.stamp+'</span>'+
    '<span class="cross-grid">'+cell('成交量',lots(g.vol))+cell('成交额',amountText(g.money))+cell('占昨量',pctText(g.ratio))+'</span>'+
-   depthLine+'<span class="cross-grid">'+cell('五档委买',lots(g.bid))+cell('五档委卖',lots(g.ask))+cell('买盘占比',pctText(g.buy))+'</span>'+note+'</span>';
+   depthLine+'<span class="cross-grid">'+cell('五档委买',lots(g.bid))+cell('五档委卖',lots(g.ask))+cell('买盘占比',pctText(g.buy))+'</span>'+checks+note+'</span>';
  }
 
  const chosen=new Set();
@@ -469,8 +499,9 @@ const tradePlan=(()=>{
   const header=['股票代码','股票名称','交易所代码','基准收盘日','竞价日','来源','竞价状态','判断依据','行业','所属概念','活跃主线','同主线最高板',
    '昨收（元）','计划高开下限（%）','计划高开上限（%）','开盘价（元）','开盘涨幅（%）','报价时间','突破参考价','支撑价',
    '竞价成交量（手）','昨日成交量（手）','竞价占昨量（%）','占昨量下限（%）','撮合成交额估算（万元）','成交额下限（万元）',
-   '五档委买（手）','五档委卖（手）','买盘占比（%）','买盘占比下限（%）','风险核查','风险或待核原因','财务提示','筛选范围','导出时间（北京时间）'];
-  const scopeLabel=[$('planSource').selectedOptions[0].textContent,stage?stages[stage]:labels[filter],selecting?'手动勾选':'当前列表'].join(' / ');
+   '五档委买（手）','五档委卖（手）','买盘占比（%）','买盘占比下限（%）','五日成交量中位数（手）','占五日中位量（%）','占五日中位量下限（%）',
+   '前两档买盘占比（%）','前两档下限（%）','最大单档委买占比（%）','单档上限（%）','风险核查','风险或待核原因','财务提示','筛选范围','导出时间（北京时间）'];
+  const scopeLabel=[$('planSource').selectedOptions[0].textContent,stages[stage],filter==='go'&&rows[0]?.decision.review?'复盘符合':labels[filter],selecting?'手动勾选':'当前列表'].filter(Boolean).join(' / ');
   const lines=rows.map(s=>{
    const g=s.decision,r=s.risk;
    const info=typeof stockThemes!=='undefined'?stockThemes.planContext?.(s.code):null;
@@ -481,6 +512,8 @@ const tradePlan=(()=>{
     s.close,g.min,g.max,g.open,g.gap,g.stamp,g.trigger||'',g.floor||'',
     g.vol,g.lots,g.ratio==null?'':+g.ratio.toFixed(4),g.required,g.money==null?'':+g.money.toFixed(3),g.settings.money,
     g.bid,g.ask,g.buy==null?'':+g.buy.toFixed(3),g.settings.buy,
+    g.median,g.relative==null?'':+g.relative.toFixed(4),g.settings.normal,g.near==null?'':+g.near.toFixed(3),g.settings.near,
+    g.single==null?'':+g.single.toFixed(3),g.settings.single,
     risk,[...(r.reasons||[]),...(r.missing||[])].join('、'),(r.warnings||[]).join('、'),scopeLabel,at];
   });
   return '\uFEFF'+[header,...lines].map(line=>line.map(csvCell).join(',')).join('\r\n')+'\r\n';
@@ -515,7 +548,7 @@ const tradePlan=(()=>{
   if(!rows)return;
   const codes=rows.map(s=>s.code);
   const text=codes.join('\n'),date=model.base,at=now();
-  const source=$('planSource').selectedOptions[0].textContent+' · '+(stage?stages[stage]:labels[filter])+(selecting?' · 手动勾选':'');
+  const source=$('planSource').selectedOptions[0].textContent+' · '+(stage?stages[stage]:filter==='go'&&rows[0]?.decision.review?'复盘符合':labels[filter])+(selecting?' · 手动勾选':'');
   const n=codes.length;
   const state=rows.reduce((a,s)=>{const label=stateText(s.decision);a[label]=(a[label]||0)+1;return a},{});
   const summary=Object.entries(state).map(([label,count])=>label+' '+count).join(' · ');
@@ -600,7 +633,6 @@ const tradePlan=(()=>{
   }
   if(selectionDate&&selectionDate!==model.base){which='model';filter='all';stage=''}
   $('planSource').value=which;
-  $('planHeading').textContent=stage?stages[stage]:'计划复核';
   const counts={model:all.length,board:all.filter(s=>s.sources.some(x=>x.mode==='board')).length,
    low:all.filter(inLow).length,multi:all.filter(s=>s.sources.length>1).length};
   for(const btn of $('planSummary').querySelectorAll('[data-plan-source]')){
@@ -612,12 +644,16 @@ const tradePlan=(()=>{
   $('planDate').textContent=iso(model.base)+' 收盘 → '+(model.target?iso(model.target):'下一交易日');
   const scopeRows=all.filter(bySource);
   paintAuction(scopeRows,view);
+  $('planHeading').textContent=stage?stages[stage]:'计划复核';
   const rows=stage?scopeRows.filter(s=>s.decision[stage]):scopeRows;
-  tabs.innerHTML=Object.entries(labels).map(([k,v])=>`<button data-plan-tab="${k}" aria-pressed="${filter===k}">${v} <b>${rows.filter(s=>k==='all'||s.decision.state===k).length}</b></button>`).join('');
-  const shown=rows.filter(s=>filter==='all'||s.decision.state===filter);
+  const viewState=s=>s.decision.reviewOk?'go':s.decision.state;
+  const review=scopeRows.some(s=>s.decision.review);
+  const tabLabels=review?{...labels,go:'复盘符合'}:labels;
+  tabs.innerHTML=Object.entries(tabLabels).map(([k,v])=>`<button data-plan-tab="${k}" aria-pressed="${filter===k}">${v} <b>${rows.filter(s=>k==='all'||viewState(s)===k).length}</b></button>`).join('');
+  const shown=rows.filter(s=>filter==='all'||viewState(s)===filter);
   const order={go:0,watch:1,wait:2,unknown:3,stop:4};
   const boost=typeof stockThemes!=='undefined'&&stockThemes.rank(shown,s=>!['stop','unknown'].includes(s.decision.state));
-  shown.sort((a,b)=>order[a.decision.state]-order[b.decision.state]||(boost&&!['stop','unknown'].includes(a.decision.state)?stockThemes.byPriority(a,b):0));
+  shown.sort((a,b)=>order[viewState(a)]-order[viewState(b)]||(boost&&!['stop','unknown'].includes(a.decision.state)?stockThemes.byPriority(a,b):0));
   const pending=stage&&!model.target;
   showExport(shown);
   const noModel=which==='model'&&!scopeRows.length;
@@ -763,7 +799,7 @@ const tradePlan=(()=>{
    const rows=merge(saved);
    if(!pool&&!rows.length&&!saved.length)throw Error();
    const quotes={};
-   void prepareLots(rows,base,signal,force);
+   void prepareLots(rows,base,days,signal,force);
    if(ask&&t<'09:30'){
     if(active())status.textContent='核对候选股的撮合成交与五档委托…';
     const requested=rows.map(s=>s.code),batches=[];
@@ -801,6 +837,8 @@ const tradePlan=(()=>{
   modal('当日竞价筛选', '<form id="planForm"><h3>开盘涨幅区间</h3><div class="cross-fields">'+inputs+'</div>'+
    '<p>从一进二和低位发掘的收盘名单中筛选，重合时取开盘涨幅区间的交集。设置仅用于次日计划，保存在当前浏览器。</p>'+
    '<p>北京时间 09:25 至 09:30 前保持页面在前台。开盘涨幅相对昨收计算，竞价占昨量为撮合手数除以上一交易日全天手数。成交额按开盘价 × 撮合手数 × 100 股折算。高开达到设定幅度时，提高量能要求。</p>'+
+   '<p>竞价量还需达到最近 5 个交易日全天成交量中位数的设定比例，含昨日。昨日成交量偏低时，这一项能筛掉绝对量偏小的股票。</p>'+
+   '<p>前两档买盘占比为买一、买二手数之和除以买卖各前两档总手数。单档委买占比为最大买档手数除以五档委买总手数。近档偏弱或单档过于集中时仅观察。同一档可有多笔委托。</p>'+
    '<p>集合竞价撮合的买卖量相等。买盘占比取买一至买五委托量 ÷ 五档买卖委托总量。挂单可能撤销，无法据此判断主动买入额。</p>'+
    '<p>按涨幅、量价和买盘依次筛选。触及涨停、跌破支撑、重大风险均不参与。缩量回调、横盘蓄势和炸板股还需越过突破参考价。报价过期、缺失或风险待核时暂停通过。</p>'+
    '<p>09:30 后仅使用本机保存的竞价快照按当前条件复盘。公开行情可能延迟。默认参数未经收益回测。没有保存的低位记录，次日盘中无法补算。</p>'+

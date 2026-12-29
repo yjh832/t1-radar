@@ -17,7 +17,7 @@ input:focus,textarea:focus,select:focus{border-color:#ba775d;box-shadow:0 0 0 3p
 header{background:#fdf5eced;backdrop-filter:saturate(125%) blur(16px);-webkit-backdrop-filter:saturate(125%) blur(16px);border-bottom:1px solid #e9cec0;padding:17px max(calc((100vw - 1620px)/2 + 60px),3.4vw);gap:14px}
 .brand,.brand:hover{color:var(--ink);gap:11px;text-decoration:none;flex:none}
 .brand img.logo{display:block;width:48px;height:48px;box-shadow:none;background:none;border:0;border-radius:0;transition:transform .5s var(--ease)}
-.brand h1,.folio,.numbered,.portfolio-title,.modalHead h2,.shape-lead strong,.scan-top strong,.trade-title strong,.coach-title h2,.index-expanded strong,.index-value{font-family:var(--serif);letter-spacing:.025em;font-weight:750}
+.brand h1,.folio,.numbered,.portfolio-title,.modalHead h2,.shape-lead strong,.scan-top strong,.trade-title strong,.index-expanded strong,.index-value{font-family:var(--serif);letter-spacing:.025em;font-weight:750}
 .brand h1{font-size:23px;line-height:1.25;white-space:nowrap}
 .brand-caption{display:block;color:var(--sub);font-size:10.5px;letter-spacing:.15em;margin-top:4px}
 .controls{gap:7px;flex:none}
@@ -30,14 +30,14 @@ header{background:#fdf5eced;backdrop-filter:saturate(125%) blur(16px);-webkit-ba
 #light,#light.on{width:7px;height:7px;box-shadow:0 0 0 3px #bd96521c;background:#ac762d}
 #light.on{background:#297755;box-shadow:0 0 0 3px #29775514}
 .model-nav,.board-switch,#launchModes,.k-ranges{border:1px solid #e7ccbc;background:#fffbf5da;border-radius:25px;padding:4px;gap:0}
-.model-nav{position:relative;isolation:isolate;display:grid;grid-template-columns:repeat(4,1fr)}
-.model-nav:before{content:'';position:absolute;inset:4px auto 4px 4px;width:calc((100% - 8px) / 4);background:var(--active);border-radius:22px;box-shadow:0 3px 8px #8033291c;z-index:-1;transform:translateX(calc(var(--slot,0) * 100%));transition:transform .36s var(--ease)}
+.model-nav{position:relative;isolation:isolate;display:grid;grid-template-columns:repeat(3,1fr)}
+.model-nav:before{content:'';position:absolute;inset:4px auto 4px 4px;width:calc((100% - 8px) / 3);background:var(--active);border-radius:22px;box-shadow:0 3px 8px #8033291c;z-index:-1;transform:translateX(calc(var(--slot,0) * 100%));transition:transform .36s var(--ease)}
 .model-nav a,.board-switch button,.board-switch .scan-link,#launchModes button,.k-ranges button{color:#6e4c42;border-radius:24px;background:transparent;border:1px solid transparent}
 .model-nav a{padding:8px 13px;text-align:center;font-size:14px;transition:color .2s}
 .model-nav [aria-current=page],.model-nav a:hover[aria-current=page]{background:transparent;border-color:transparent;color:white}
 .model-nav a:hover{background:transparent;color:var(--wine)}
 .board-switch button:hover:not([aria-pressed=true]){background:#f5e3d6}
-#indexTape,.panel,#myPositions,.coach-card,.trade-card,.scan-card{border:1px solid var(--hairline);box-shadow:var(--shadow);background:#fffbf6ed;border-radius:19px}
+#indexTape,.panel,#myPositions,.trade-card,.scan-card{border:1px solid var(--hairline);box-shadow:var(--shadow);background:#fffbf6ed;border-radius:19px}
 #indexTape{padding:12px 16px 15px;border-top:2px solid #ad3832;background:linear-gradient(112deg,#fffdfa,#fff8ee);margin-bottom:10px}
 .tape-head,.tape-head>div{display:flex;align-items:center;gap:9px}
 .tape-head{justify-content:space-between;margin-bottom:10px}
@@ -124,8 +124,8 @@ header{background:#fdf5eced;backdrop-filter:saturate(125%) blur(16px);-webkit-ba
 #auctions .signal .name,.quote .name{font-size:14px}
 #auctions .signal .big{font-size:18px}
 .signal.observe{border-color:#dbbb78}.signal.passed{border-color:#ce8070}
-.meter i,.coach-bar,.board-score span{background:#efe2d6}
-.meter i:before,.coach-bar i,.is-pick .board-score i{background:linear-gradient(90deg,#d4a454,#ac4537)}
+.meter i,.board-score span{background:#efe2d6}
+.meter i:before,.is-pick .board-score i{background:linear-gradient(90deg,#d4a454,#ac4537)}
 .flashcard{margin:0;padding:11px 4px 13px 14px;background:transparent;border:0;border-left:1px solid #ead0b5;border-radius:0;position:relative;margin-left:5px}
 .flashcard:before{content:'';position:absolute;left:-4px;top:17px;width:7px;height:7px;border-radius:50%;background:#ad4937;box-shadow:0 0 0 3px #fff4e5}
 .flashcard .row{flex-wrap:wrap;gap:4px 7px}
@@ -167,7 +167,7 @@ dialog::backdrop{background:#291a156e;backdrop-filter:blur(5px);-webkit-backdrop
 
 
 /* Keep the active tab on the same grid as its moving background. */
-header .model-nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0}
+header .model-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0}
 .model-nav a{min-width:0;border:0}
 .model-nav a[aria-current=page]{background:transparent;color:#fffdf8}
 .model-nav a:focus-visible{outline-offset:1px}
@@ -176,7 +176,6 @@ header .model-nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap
 #watchScope button.active{background:var(--active);color:white}
 #myPositions .private-tools{margin:0}
 #myPositions .private-tools[open]{margin-top:8px}
-#myPositions .holdings .hold-quick{margin:0}
 #myPositions .positions{grid-column:1/-1;grid-row:4}
 #myPositions #ocrProgress{grid-row:3}
 #myPositions .private-tools{grid-row:1;grid-column:2}
@@ -290,7 +289,6 @@ header .model-nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap
  #myPositions:has(.positions .empty) #assets{grid-area:2/1/3/-1;align-self:center;padding-right:116px}
  #myPositions:has(.positions .empty) .private-tools:not([open]){grid-area:2/2;justify-self:end;align-self:center;margin:0}
  #myPositions:has(.positions .empty) .private-tools summary{padding:0;font-size:11.5px}
- #myPositions:has(.positions .empty) .hold-quick{display:none}
  #myPositions:has(.positions .empty) #ocrProgress{grid-area:3/1/4/-1}
  #myPositions:has(.positions .empty):has(.private-tools[open]) #assets{padding-right:0}
  .private-tools summary{line-height:20px}
@@ -341,8 +339,8 @@ header .model-nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap
 
 /* Selection, review and positions */
 .trio>.panel>:not(.stream){flex-shrink:0}
-#board,#launch,#plan,#portfolio{padding-block:10px;max-width:1440px;margin-inline:auto}
-#board .folio,#launch .folio,#plan .folio,.coach-title h2{font-size:23px;line-height:1.3;letter-spacing:.04em}
+#board,#launch,#plan{padding-block:10px;max-width:1440px;margin-inline:auto}
+#board .folio,#launch .folio,#plan .folio{font-size:23px;line-height:1.3;letter-spacing:.04em}
 .folio:before{content:attr(data-caption);display:block;margin:0 0 3px}
 .board-title{align-items:end;gap:7px 16px}
 .board-title span,#planDate{color:var(--sub);font-variant-numeric:tabular-nums}
@@ -353,8 +351,8 @@ header .model-nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap
 #riskSummary{background:#fffaf4}
 .board-list{padding:0}
 .board-filters{padding:14px;gap:10px}
-#boardSteps button,#planSummary>div,.coach-summary div,.scan-line{border:1px solid #e9cfbb;background:linear-gradient(125deg,#fffefb,#fffaf4);border-radius:15px;box-shadow:0 3px 10px #6d332307}
-#boardSteps strong,#planSummary b,.coach-summary b,.scan-all b,.board-score b{font:700 26px/1.18 "Times New Roman",var(--serif);font-variant-numeric:lining-nums tabular-nums}
+#boardSteps button,#planSummary>div,.scan-line{border:1px solid #e9cfbb;background:linear-gradient(125deg,#fffefb,#fffaf4);border-radius:15px;box-shadow:0 3px 10px #6d332307}
+#boardSteps strong,#planSummary b,.scan-all b,.board-score b{font:700 26px/1.18 "Times New Roman",var(--serif);font-variant-numeric:lining-nums tabular-nums}
 #boardSteps button[aria-pressed=true],.scan-line[aria-pressed=true]{background:linear-gradient(125deg,#fff9f3,#fae0d3);border-color:#c26754;box-shadow:inset 0 0 0 1px #d6876828,0 4px 11px #8233280b}
 #boardSteps button[aria-pressed=true] span{color:var(--wine-dark);font-weight:700}
 #boardSteps strong{min-width:0}
@@ -372,21 +370,21 @@ header .model-nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap
 .scan-bars i{background:linear-gradient(#c69a4e,#e0b978)}
 .scan-bars span:last-child i{background:linear-gradient(#c0483c,#973128)}
 #launchTabs,#planTabs{gap:7px;margin:10px 0 14px}
-#launchList,#planList,.coach-grid{gap:13px}
+#launchList,#planList{gap:13px}
 #planDate{color:var(--ink)}
 #planRules,#planStatus{margin:4px 0}
 #planSummary{margin-top:14px;gap:10px}
-#planSummary>div,.coach-summary div{padding:13px 15px;font-size:13px;min-width:0}
-#planSummary>div:first-child,.coach-summary div:first-child{background:linear-gradient(123deg,#fff5e8,#f8e1d4);border-color:#dfb595}
-#planSummary b,.coach-summary b{margin-top:5px}
-.trade-card,.scan-card,.coach-card{border-radius:17px;padding:16px;line-height:1.6;color:var(--sub);background:radial-gradient(ellipse at top right,#f8e0bb33,transparent 58%),#fffdfa;gap:11px}
+#planSummary>div{padding:13px 15px;font-size:13px;min-width:0}
+#planSummary>div:first-child{background:linear-gradient(123deg,#fff5e8,#f8e1d4);border-color:#dfb595}
+#planSummary b{margin-top:5px}
+.trade-card,.scan-card{border-radius:17px;padding:16px;line-height:1.6;color:var(--sub);background:radial-gradient(ellipse at top right,#f8e0bb33,transparent 58%),#fffdfa;gap:11px}
 .trade-card{border-top:2px solid #d6b374}
-.trade-title strong,.scan-top strong,.coach-card .line button{color:var(--ink);font-size:19px;letter-spacing:.035em}
+.trade-title strong,.scan-top strong{color:var(--ink);font-size:19px;letter-spacing:.035em}
 .trade-title,.scan-top{gap:6px}
 .trade-card .trade-title b{border-radius:14px;padding:4px 9px;line-height:1.4;font-weight:600;color:#795020;background:#fbefd6;font-size:12px}
 .trade-go{border-color:#95bfa6}
 .trade-go .trade-title b{color:var(--green);background:#e0f0e6}
-.trade-stop,.scan-block,.coach-card[data-assessment=block]{border-color:#d57e6d;background:linear-gradient(125deg,#fffdfa,#fff4ef)}
+.trade-stop,.scan-block{border-color:#d57e6d;background:linear-gradient(125deg,#fffdfa,#fff4ef)}
 .trade-stop .trade-title b{color:#a02b20;background:#fbe3dc}
 .trade-unknown .trade-title b,.trade-watch .trade-title b{color:#804b09;background:#faecd0}
 .trade-go .trade-values b{color:var(--ink)}
@@ -396,15 +394,8 @@ header .model-nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap
 .trade-values,.scan-values{border-radius:11px;background:#faf2e9;padding:9px 10px;align-items:start}
 .trade-why,.scan-bottom{font-size:12px;padding-top:0;border:none}
 .trade-why{color:#68483a;line-height:1.6}
-.scan-evidence,.coach-prev{background:#fcf3e9;color:#674537;border-radius:9px;padding:8px}
-.coach-prev{border:0}
-#portfolio #myPositions{margin-top:0;border-top:2px solid var(--brass)}
-.coach-card .line button{font:700 17px/1.6 var(--serif)}
-.coach-summary,.coach-grid{gap:10px}
-.coach-summary div{color:var(--sub)}
-.coach-bar i{background:linear-gradient(90deg,#d5aa53,#a43e30)}
-.coach-title{margin:18px 0 12px}
-#launchPlan>a,.trade-links a,.hold-quick{font-weight:600}
+.scan-evidence{background:#fcf3e9;color:#674537;border-radius:9px;padding:8px}
+#launchPlan>a,.trade-links a{font-weight:600}
 #launchPlan{gap:5px}
 #planNotes:empty,#launchPlan:empty{display:none}
 #boardFilter{border-radius:14px;padding:3px;gap:3px}
@@ -431,8 +422,8 @@ header .model-nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap
 .index-facts{background:#fcf3e9;margin:12px 0;padding:8px 10px;border-radius:12px;display:grid;grid-template-columns:repeat(3,1fr);color:var(--sub);font-size:12px}
 .index-facts b{display:block;color:var(--ink);font-size:14px}
 @media(max-width:890px){
- #board,#plan,#launch,#portfolio{padding-top:4px}
- #board .folio,#launch .folio,#plan .folio,.coach-title h2{font-size:20px}
+ #board,#plan,#launch{padding-top:4px}
+ #board .folio,#launch .folio,#plan .folio{font-size:20px}
  .board-title{width:100%;justify-content:space-between}
  .board-title span{font-size:12px}
  .board-actions{width:100%}
@@ -441,7 +432,7 @@ header .model-nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap
  #boardRules,#launchRules,#riskSummary,.scan-empty,.plan-tip,.launch-fine{padding:9px 11px;line-height:1.65;font-size:12px}
  #boardRules,#launchRules{margin-top:10px}
  #boardSteps button{padding:10px}
- #boardSteps strong,.coach-summary b,#planSummary b,.scan-all b{font-size:22px}
+ #boardSteps strong,#planSummary b,.scan-all b{font-size:22px}
  #boardSteps small{font-weight:400}
  .board-filters{gap:7px;padding:12px 10px 2px}
  .board-filters h3,#launch .launch-sub h3,.trade-head h3{font-size:16px}
@@ -455,15 +446,15 @@ header .model-nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap
  #boardFilter button,#planTabs button,#launchTabs button{min-height:37px}
  .scan-line{padding:8px 10px;border-radius:12px}
  #launchTabs,#planTabs{gap:6px;margin:8px 0 12px}
- #planSummary,.coach-summary{gap:6px}
- #planSummary>div,.coach-summary div{font-size:11.5px;padding:9px 8px;border-radius:12px}
+ #planSummary{gap:6px}
+ #planSummary>div{font-size:11.5px;padding:9px 8px;border-radius:12px}
  #planSummary{margin-bottom:15px}
- .trade-card,.scan-card,.coach-card{padding:13px;gap:9px}
+ .trade-card,.scan-card{padding:13px;gap:9px}
  .trade-title strong,.scan-top strong{font-size:18px}
  .trade-values{padding:8px}
  .trade-values b{font-size:12px}
  .scan-values{padding:8px}
- #planList,#launchList,.coach-grid{gap:10px}
+ #planList,#launchList{gap:10px}
  .events .toolbar{gap:4px 6px}
  .events .toolbar button{min-height:28px}
  .pos .note{white-space:normal}
@@ -471,7 +462,7 @@ header .model-nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap
  #boardStatus{padding-block:7px}
 }
 @media(max-width:380px){
- #planSummary>div,.coach-summary div{padding:9px 3px;text-align:center;font-size:11px}
+ #planSummary>div{padding:9px 3px;text-align:center;font-size:11px}
  #launch .folio,#board .folio,#plan .folio{font-size:18px}
  .board-title{gap:4px}
  .board-title span{font-size:11px}
@@ -484,7 +475,7 @@ header .model-nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap
  #boardTable tr[data-board-stock]{padding:10px 8px}
  #boardTable .risk-badge{font-size:11px;padding:2px 3px}
  #boardTable .board-ticker{font-size:14px}
- #planSummary b,.coach-summary b{font-size:20px}
+ #planSummary b{font-size:20px}
  #boardSteps button{padding:8px;gap:3px}
  #boardSteps [aria-pressed] small{font-size:10.5px}
  .index-expanded strong{font-size:20px}

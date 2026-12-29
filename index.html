@@ -12,7 +12,7 @@
 <link rel="icon" href="icon.svg?v=8">
 <link rel="stylesheet" href="style.css?v=8">
 <link rel="stylesheet" href="board.css?v=8">
-<link rel="stylesheet" href="mobile.css?v=8">
+<link rel="stylesheet" href="mobile.css?v=19">
 <script src="market.js?v=6" defer></script>
 <script src="recognition.js?v=4" defer></script>
 <link rel="stylesheet" href="launch.css?v=8">
@@ -21,17 +21,14 @@
 <script src="intraday.js?v=15" defer></script>
 <script src="daily-analysis.js?v=8" defer></script>
 <script src="themes.js?v=11" defer></script>
-<script src="app.js?v=9" defer></script>
-<script src="board.js?v=9" defer></script>
+<script src="app.js?v=19" defer></script>
+<script src="board.js?v=19" defer></script>
 <script src="launch.js?v=9" defer></script>
-<script src="portfolio.js?v=7" defer></script>
-<script src="holding-auction.js?v=15" defer></script>
-<link rel="stylesheet" href="holding-auction.css?v=15">
-<script src="mobile.js?v=8" defer></script>
-<link rel="stylesheet" href="plan.css?v=18">
-<link rel="stylesheet" href="theme.css?v=8">
-<script src="plan.js?v=18" defer></script>
-<script src="interface.js?v=8" defer></script>
+<script src="mobile.js?v=19" defer></script>
+<link rel="stylesheet" href="plan.css?v=19">
+<link rel="stylesheet" href="theme.css?v=19">
+<script src="plan.js?v=19" defer></script>
+<script src="interface.js?v=19" defer></script>
 </head>
 <body>
 <header>
@@ -43,7 +40,6 @@
     <a id="radarLink" href="#" aria-current="page">事件雷达</a>
     <a id="boardLink" href="#board">一进二战法</a>
     <a id="planLink" href="#plan">次日计划</a>
-    <a id="holdLink" href="#holdings">持仓优化</a>
   </nav>
   <div class="controls"><time id="clock"></time><span class="session-wrap"><span id="light"></span><b id="session">休市</b></span>
     <button class="accent" id="push">开启推送</button><button id="refresh" aria-label="刷新" title="刷新"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 5v5h-5M4 19v-5h5M4.6 9A8 8 0 0 1 20 10m-.6 5A8 8 0 0 1 4 14"/></svg><span id="refreshText">刷新</span></button><button id="settings" aria-label="设置" title="设置"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 7h5m6 0h5M4 17h9m6 0h1"/><circle cx="12" cy="7" r="2.5"/><circle cx="16" cy="17" r="2.5"/></svg>设置</button>
@@ -145,11 +141,12 @@
       </div>
       <section id="auctionPanel" aria-label="当日竞价筛选">
        <div class="trade-head"><h3>当日竞价筛选</h3><span id="auctionTime"></span></div>
-       <p><span id="auctionLine"></span><br><span id="auctionStrength"></span></p>
+       <p><span id="auctionLine"></span><br><span id="auctionStrength"></span><br><span id="auctionExtra"></span></p>
        <div class="auction-steps" role="group" aria-label="按竞价条件逐步筛选">
         <button type="button" data-stage="priceOK">涨幅达标<strong>—</strong></button>
         <button type="button" data-stage="volumeOK">量价达标<strong>—</strong></button>
         <button type="button" data-stage="bookOK">买盘达标<strong>—</strong></button>
+        <button type="button" data-stage="finalOK"><span id="finalTitle">最终符合</span><strong>—</strong></button>
        </div>
        <div id="auctionNote"></div>
       </section>
@@ -180,20 +177,6 @@
     <p class="plan-tip">收盘后汇总一进二和低位发掘名单。次日 09:25～09:30 核对竞价与风险。五档挂单可撤销。09:30 后仅复盘已记录的快照。</p>
     <div class="trade-links"><a href="#launch">低位发掘 ›</a><a href="#board">一进二战法 ›</a></div>
   </section>
-  <section id="portfolio" aria-label="持仓优化" hidden><section id="holdingAuction" aria-labelledby="haTitle">
-    <div class="ha-top"><h2 id="haTitle">持仓次日竞价观察</h2><button id="haRefresh" class="text" type="button">重新核对</button></div>
-    <span id="haPhase"></span><p id="haHelp"></p>
-    <div id="haCards"></div>
-    <details class="ha-guide"><summary>回测规则与补录历史竞价量</summary>
-     <p>按单只股票回看此前最多 250 个交易日，不含观察日。开盘相对昨收的涨幅相差不超过 1 个百分点，涨跌幅绝对值超过 0.3% 时要求方向一致。竞价量占昨成交量的比例为本次的 ⅔ 至 1.5 倍。</p>
-     <p>收高指收盘价高于当日开盘价。最高、最低和收盘变化均为各相似日相对开盘的涨跌幅中位数，不计费用。收高率是历史频率。</p>
-     <p>真实竞价匹配不足 8 次时单列 09:30 首点对照。首点可能含连续交易，不能当作竞价量。真实样本中至少 62.5% 收低且中位跌幅达到 0.5% 才提示减仓条件。持仓风险和行情时效优先。</p>
-     <p>仅在当前设备保存。可导入 UTF-8 CSV，表头为 代码,日期,竞价量手。每行填写持仓的六位代码、YYYY-MM-DD 日期与 09:25 成交手数。仅使用 09:25 至 09:29 的成交快照，自动记录优先。</p>
-     <label>补录竞价量 <input type="file" id="haImport" accept=".csv,text/csv"></label>
-     <div id="haMessage" role="status"></div>
-    </details>
-   </section>
-   <div id="holdHome"></div><div id="insights"></div></section>
   <footer><span id="footSource">腾讯行情 · 东方财富快讯 · 北京时间</span><button class="text" id="explain">数据与评分说明</button></footer>
 </main>
 <dialog id="dialog" aria-labelledby="heading"><div class="modalHead"><h2 id="heading"></h2><button class="close" data-close aria-label="关闭">×</button></div><div id="content"></div></dialog>

@@ -317,7 +317,7 @@ const firstBoard = (()=>{
    $('radarLink').setAttribute('aria-current','false');
    return;
   }
-  panel.hidden=!active;$('eventDashboard').hidden=active||['#holdings','#plan'].includes(location.hash);
+  panel.hidden=!active;$('eventDashboard').hidden=active||location.hash==='#plan';
   $('footSource').textContent=active?'东方财富涨停池、公告及财报 · 腾讯行情 · 北京时间':'腾讯行情 · 东方财富快讯 · 北京时间';
   $('explain').textContent=active?'一进二评分说明':'数据与评分说明';
   $('explain').onclick=active?help:explain;
