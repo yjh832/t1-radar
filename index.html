@@ -13,7 +13,7 @@
 <link rel="stylesheet" href="style.css?v=8">
 <link rel="stylesheet" href="board.css?v=8">
 <link rel="stylesheet" href="mobile.css?v=8">
-<script src="market.js?v=5" defer></script>
+<script src="market.js?v=6" defer></script>
 <script src="recognition.js?v=4" defer></script>
 <link rel="stylesheet" href="launch.css?v=8">
 <script src="seed.js?v=4"  defer></script>
@@ -28,9 +28,9 @@
 <script src="holding-auction.js?v=15" defer></script>
 <link rel="stylesheet" href="holding-auction.css?v=15">
 <script src="mobile.js?v=8" defer></script>
-<link rel="stylesheet" href="plan.css?v=17">
+<link rel="stylesheet" href="plan.css?v=18">
 <link rel="stylesheet" href="theme.css?v=8">
-<script src="plan.js?v=17" defer></script>
+<script src="plan.js?v=18" defer></script>
 <script src="interface.js?v=8" defer></script>
 </head>
 <body>
@@ -143,18 +143,18 @@
        <button type="button" data-plan-source="low">低位发掘<b>—</b></button>
        <button type="button" data-plan-source="multi">多组重合<b>—</b></button>
       </div>
-      <section id="peerPanel" aria-label="全部首板同题材竞价筛选">
-       <div class="peer-head"><h3>首板观察 · 同题材竞价</h3><span id="peerPool"></span></div>
-       <p>同一题材至少另有 2 只上日涨停股，今天高开 ≥2%。</p>
-       <div class="peer-actions" role="group" aria-label="筛选首板">
-        <button type="button" data-peer-view="pool">全部首板<strong>—</strong></button>
-        <button type="button" data-peer-view="match">题材达标<strong>—</strong></button>
-        <button type="button" data-peer-view="qualified"><span>首板通过</span><strong>—</strong></button>
+      <section id="auctionPanel" aria-label="当日竞价筛选">
+       <div class="trade-head"><h3>当日竞价筛选</h3><span id="auctionTime"></span></div>
+       <p><span id="auctionLine"></span><br><span id="auctionStrength"></span></p>
+       <div class="auction-steps" role="group" aria-label="按竞价条件逐步筛选">
+        <button type="button" data-stage="priceOK">涨幅达标<strong>—</strong></button>
+        <button type="button" data-stage="volumeOK">量价达标<strong>—</strong></button>
+        <button type="button" data-stage="bookOK">买盘达标<strong>—</strong></button>
        </div>
-       <div id="peerNote"></div>
+       <div id="auctionNote"></div>
       </section>
       <div class="trade-head"><h3 id="planHeading">开盘复核</h3>
-       <select id="planSource" aria-label="按计划来源筛选"><option value="model" selected>模型入选</option><option value="board">一进二</option><option value="low">低位发掘</option><option value="multi">多组重合</option><option value="first">首板启动</option><option value="pull">缩量回调</option><option value="base">横盘蓄势</option><option value="pool">全部首板</option><option value="match">题材达标</option><option value="qualified">首板通过</option></select>
+       <select id="planSource" aria-label="按计划来源筛选"><option value="model" selected>模型入选</option><option value="board">一进二</option><option value="low">低位发掘</option><option value="multi">多组重合</option><option value="first">首板启动</option><option value="pull">缩量回调</option><option value="base">横盘蓄势</option></select>
       </div>
       <div id="planTabs" role="group" aria-label="按竞价结果筛选"></div>
       <div id="planExportBar" role="group" aria-label="导出次日计划或添加到同花顺自选">
@@ -177,7 +177,7 @@
       <div id="planNotes" role="status"></div>
       <div id="planList"></div>
     </div>
-    <p class="plan-tip">收盘后在本机汇总。下一交易日 09:25～09:30 按开盘报价和最新风险判断。09:30 后仅复核开盘结果。符合条件仍需确认能否成交。</p>
+    <p class="plan-tip">收盘后汇总一进二和低位发掘名单。次日 09:25～09:30 核对竞价与风险。五档挂单可撤销。09:30 后仅复盘已记录的快照。</p>
     <div class="trade-links"><a href="#launch">低位发掘 ›</a><a href="#board">一进二战法 ›</a></div>
   </section>
   <section id="portfolio" aria-label="持仓优化" hidden><section id="holdingAuction" aria-labelledby="haTitle">

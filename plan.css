@@ -156,39 +156,40 @@ button.pair-plan{display:block;width:100%;padding:6px 9px;text-align:left;font-s
 .context-tools button{font-weight:600}
 @media(max-width:350px){.context-tools>b{font-size:15px}.context-tools button{font-size:11px}}
 
-/* Opening confirmation, kept separate from the model overlap totals. */
-#peerPanel{margin:12px 0;border:1px solid #dec5aa;border-radius:16px;padding:13px 15px;background:linear-gradient(110deg,#fffdf8,#fcf2e4);box-shadow:var(--shadow)}
-#peerPanel .peer-head{display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap}
-#peerPanel h3{margin:0;font:700 18px/1.4 var(--serif);color:var(--ink)}
-#peerPool,#peerNote{font-size:12px;color:var(--sub);line-height:1.6}
-#peerPanel p{font-size:13px;color:var(--ink);line-height:1.65;margin:5px 0 9px}
-.peer-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:0 0 7px}
-#peerPanel button{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:3px 9px;padding:6px 3px;background:#fffdf8;border:1px solid #e4cbb5;font-weight:550;font-size:13px;color:var(--wine);white-space:normal;min-height:43px;line-height:1.35;border-radius:11px}
-#peerPanel button strong{font:700 22px/1.1 "Times New Roman",var(--serif);font-variant-numeric:tabular-nums}
-#peerPanel button[aria-pressed=true]{background:var(--active);color:#fffaf3;border-color:var(--wine)}
-.peer-evidence{display:grid;gap:3px;min-width:0;padding:9px 11px;border-radius:10px;font-size:12px;line-height:1.6;overflow-wrap:anywhere;background:#faf1e1;color:#784b17}
-.peer-label{font-weight:700}
-.peer-pass{background:#eaf4ed;color:#205447}
-.peer-fail,.peer-wait{background:#f5f1eb;color:var(--sub)}
-.peer-line strong{font-weight:650;color:var(--ink)}
-.peer-hits{display:flex;flex-wrap:wrap;gap:3px 12px;font-variant-numeric:tabular-nums;color:var(--ink)}
-.peer-evidence .peer-hits b:last-child{color:var(--wine)}
-#planDetail .peer-evidence{margin:10px 0;font-size:13px}
-#planDetail .peer-hits{display:grid;gap:3px}
-#planDetail .peer-hits+.peer-line{border-top:1px solid #c1d9cb;margin-top:5px;padding-top:6px}
+/* Intraday auction for model candidates. */
+#auctionPanel{margin:12px 0;padding:12px 14px;border:1px solid #dec5aa;border-radius:16px;background:linear-gradient(110deg,#fffdf8,#fcf2e4);box-shadow:var(--shadow)}
+#auctionPanel h3{margin:0;font:700 17px/1.45 var(--serif);color:var(--ink)}
+#auctionTime{color:var(--wine);background:#f9eadb;padding:4px 9px;border-radius:12px;font-variant-numeric:tabular-nums}
+#auctionPanel p,#auctionNote,#auctionTime{font-size:12px;line-height:1.55}
+#auctionPanel p{margin:4px 0 8px;color:var(--ink)}
+#auctionNote{color:var(--sub);margin-top:6px}
+.auction-steps,.cross-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.auction-steps button{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:3px 6px;min-height:44px;padding:5px 3px;border:1px solid #e4cbb5;border-radius:10px;color:var(--wine);background:#fffdf8;font-size:12px}
+.auction-steps button:disabled{cursor:default;color:var(--sub);opacity:1}
+.auction-steps button[aria-pressed=true]{background:var(--active);color:#fffaf3;border-color:var(--wine)}
+.auction-steps strong{font:700 20px/1.1 "Times New Roman",var(--serif)}
+.cross-data{display:grid;min-width:0;gap:7px;background:#faf4ea;color:var(--sub);padding:10px;border-radius:11px;font-size:12px;line-height:1.6;font-variant-numeric:tabular-nums}
+.cross-head{color:var(--wine);font-weight:650}
+.cross-grid b{display:block;font-size:12px;font-weight:600;overflow-wrap:anywhere}
+.cross-grid>span:last-child{text-align:right}
+.cross-grid>span:nth-child(2){text-align:center}
+#plan .cross-grid b,#planDetail .cross-grid b{color:var(--ink)}
+.depth-track{display:block;height:4px;overflow:hidden;border-radius:6px;background:#518574}
+.depth-track i{display:block;background:#c75c47;height:100%}
+#planDetail .cross-data{margin:10px 0}
+.cross-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.cross-fields label{display:grid;gap:5px;min-width:0;font-size:12px;color:var(--sub)}
+.cross-fields input{width:100%;min-width:0;font-size:16px}
 @media(max-width:540px){
- #peerPanel{padding:10px 11px}
- #peerPanel h3{font-size:16px}
- #peerPanel p{font-size:12.5px;line-height:1.55;margin:4px 0 7px}
- #peerPanel button{font-size:12px;gap:5px}
- #peerPanel button strong{font-size:19px}
- #peerPool,#peerNote{font-size:11.5px}
- .peer-actions{gap:5px}
+ #auctionPanel{padding:10px}
+ #auctionNote{font-size:11.5px}
+ .auction-steps{gap:5px}
+ .auction-steps button{flex-direction:column}
 }
-@media(max-width:359px){
- #peerPanel button{flex-direction:column;gap:2px}
- #peerPanel h3{font-size:15px}
- #peerPanel p{font-size:12px}
+@media(max-width:365px){
+ .cross-grid b,.cross-fields label,.cross-data{font-size:11px}
+ #auctionPanel h3{font-size:15px}
+ #auctionPanel p,#auctionTime{font-size:11.5px}
 }
 
 /* Selection controls remain separate from the stock detail button. */

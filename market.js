@@ -32,6 +32,9 @@ const liveMarket=(()=>{
    if(!codes.includes(f[2])||!stampOk(f[30])||!(+f[3]>0&&+f[4]>0))continue;
    const s={name:f[1],stamp:f[30]};
    for(const [k,i] of Object.entries({price:3,prev:4,open:5,vol:6,bid:9,change:32,high:33,low:34,amount:37,turn:38,cap:47,ratio:49}))s[k]=num(f[i]);
+   // Five levels of resting orders, separate from executed lots.
+   s.bids=[9,11,13,15,17].map(i=>[num(f[i]),num(f[i+1])]);
+   s.asks=[19,21,23,25,27].map(i=>[num(f[i]),num(f[i+1])]);
    result[f[2]]=s;
   }
   if(!Object.keys(result).length)throw Error('未取得报价');
