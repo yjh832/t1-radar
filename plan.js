@@ -324,6 +324,9 @@ const tradePlan=(()=>{
   $('planPickAll').disabled=!selectableRows.length;
   $('planPickAll').textContent=n&&n===selectableRows.length?'清空':'全选';
   $('planExport').disabled=!n;
+  $('planTide').disabled=!n||importing;
+  $('planTide').textContent='发送到观潮 · '+n+' 只';
+  $('planTide').title='将'+(selecting?'勾选标的':'当前可导出列表')+'设为本浏览器的观潮计划，保留自选';
   $('planExportLabel').textContent=(selecting?'导出已选':'一键导出')+' CSV · '+n+' 只';
   const scope=(selecting?'手动勾选':$('planSource').selectedOptions[0].textContent)+(stage?' · '+stages[stage]:'');
   star.disabled=manualButton.disabled=importing||!n;
@@ -528,6 +531,29 @@ const tradePlan=(()=>{
   }
   return rows;
  }
+ // Both Pages sites share an origin. Only the current tab can consume this handoff.
+ $('planTide').onclick=()=>{
+  if(importing)return;
+  const rows=checkedWatchRows();
+  if(!rows)return;
+  if(model.stale||failure||rows.some(s=>s.decision.review||s.risk.status!=='pass')){
+   toast('收盘名单过期或处于复盘时段，请更新次日计划');return;
+  }
+  if(rows.length>500){toast('观潮最多接收 500 只，请缩小筛选范围');return}
+  if(rows.some(s=>!positive(s.decision.median)||!positive(s.decision.lots))){
+   toast('昨日成交量或五日中位量还未核全，请稍候刷新或只勾选数据完整的标的');return;
+  }
+  const items=rows.map(s=>{
+   const {min:low,max:high,median:med,lots,trigger,floor}=s.decision;
+   return {k:(s.code.startsWith('6')?'sh':'sz')+s.code,n:s.name,price:s.close,low,high,med,lots,trigger,floor};
+  });
+  const {money,normal,volume,strong,strongVol,buy,near,single}=rows[0].decision.settings;
+  const data={v:1,base:model.base,target:model.target||'',at:Date.now(),items,rules:{money,normal,volume,strong,strongVol,buy,near,single}};
+  try{
+   sessionStorage.setItem('tide:incoming-v1',JSON.stringify(data));
+   location.assign('/market-pulse-board/?view=plan&from=t1');
+  }catch{toast('无法暂存名单，请在允许网站存储的浏览器中重试')}
+ };
  $('planExport').onclick=()=>{
   const rows=currentSelection();
   if(!rows)return;

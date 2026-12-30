@@ -25,9 +25,9 @@
 <script src="board.js?v=19" defer></script>
 <script src="launch.js?v=9" defer></script>
 <script src="mobile.js?v=19" defer></script>
-<link rel="stylesheet" href="plan.css?v=19">
+<link rel="stylesheet" href="plan.css?v=20">
 <link rel="stylesheet" href="theme.css?v=19">
-<script src="plan.js?v=19" defer></script>
+<script src="plan.js?v=20" defer></script>
 <script src="interface.js?v=19" defer></script>
 </head>
 <body>
@@ -154,13 +154,14 @@
        <select id="planSource" aria-label="按计划来源筛选"><option value="model" selected>模型入选</option><option value="board">一进二</option><option value="low">低位发掘</option><option value="multi">多组重合</option><option value="first">首板启动</option><option value="pull">缩量回调</option><option value="base">横盘蓄势</option></select>
       </div>
       <div id="planTabs" role="group" aria-label="按竞价结果筛选"></div>
-      <div id="planExportBar" role="group" aria-label="导出次日计划或添加到同花顺自选">
+      <div id="planExportBar" role="group" aria-label="发送到观潮、导出次日计划或添加到同花顺自选">
        <button type="button" id="planPick" aria-pressed="false">勾选标的</button>
        <button type="button" id="planPickAll" hidden>全选</button>
        <button type="button" id="planTHS" aria-describedby="watchlistScope" disabled>
         <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.9 5.8 6.4.9-4.65 4.5 1.1 6.35L12 17.55l-5.75 3 1.1-6.35L2.7 9.7l6.4-.9Z"/></svg>
         <span id="planTHSLabel">同花顺自选</span><span id="planTHSCount"></span>
        </button>
+       <button type="button" id="planTide" disabled>发送到观潮</button>
        <button type="button" id="planExport" class="accent" disabled>
         <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
         <span id="planExportLabel">一键导出 CSV</span>
