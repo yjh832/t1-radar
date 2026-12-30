@@ -551,7 +551,7 @@ const tradePlan=(()=>{
   const data={v:1,base:model.base,target:model.target||'',at:Date.now(),items,rules:{money,normal,volume,strong,strongVol,buy,near,single}};
   try{
    sessionStorage.setItem('tide:incoming-v1',JSON.stringify(data));
-   location.assign('/market-pulse-board/?view=plan&from=t1');
+   location.assign('/market-pulse-board/?view=plan&from=t1&rev=mobile2');
   }catch{toast('无法暂存名单，请在允许网站存储的浏览器中重试')}
  };
  $('planExport').onclick=()=>{
