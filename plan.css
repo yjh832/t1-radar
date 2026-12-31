@@ -295,3 +295,6 @@ button.pair-plan{display:block;width:100%;padding:6px 9px;text-align:left;font-s
  #planExportBar.picking #planTide{grid-column:1/-1;grid-row:2}
  #planExportBar #planExport,#planExportBar #planTHS{min-width:0}
 }
+
+#tideStatus{font-size:13px;padding:10px 12px;margin:5px 0 11px;border-left:3px solid #bb7e33;color:#764516;background:#fff4df;border-radius:8px;line-height:1.6;overflow-wrap:anywhere}
+#tideStatus[data-ok=yes]{border-color:#086c65;background:#e4f4ee;color:#075b57}

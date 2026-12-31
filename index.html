@@ -7,7 +7,7 @@
 <meta name="referrer" content="no-referrer">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="T-1 雷达">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://proxy.finance.qq.com https://push2his.eastmoney.com https://np-anotice-stock.eastmoney.com https://datacenter-web.eastmoney.com https://qt.gtimg.cn https://web.ifzq.gtimg.cn https://np-listapi.eastmoney.com https://push2ex.eastmoney.com; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' wss://broker.emqx.io:8084 https://proxy.finance.qq.com https://push2his.eastmoney.com https://np-anotice-stock.eastmoney.com https://datacenter-web.eastmoney.com https://qt.gtimg.cn https://web.ifzq.gtimg.cn https://np-listapi.eastmoney.com https://push2ex.eastmoney.com; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>T-1 事件雷达</title>
 <link rel="icon" href="icon.svg?v=8">
 <link rel="stylesheet" href="style.css?v=8">
@@ -25,9 +25,10 @@
 <script src="board.js?v=19" defer></script>
 <script src="launch.js?v=9" defer></script>
 <script src="mobile.js?v=19" defer></script>
-<link rel="stylesheet" href="plan.css?v=20">
+<link rel="stylesheet" href="plan.css?v=22">
 <link rel="stylesheet" href="theme.css?v=19">
-<script src="plan.js?v=21" defer></script>
+<script src="tide-delivery.js?v=planday2" defer></script>
+<script src="plan.js?v=planday2" defer></script>
 <script src="interface.js?v=19" defer></script>
 </head>
 <body>
@@ -167,6 +168,7 @@
         <span id="planExportLabel">一键导出 CSV</span>
        </button>
       </div>
+      <div id="tideStatus" aria-live="polite" role="status" hidden></div>
       <div id="watchlistBar">
        <small id="watchlistScope"></small>
        <button id="planTHSManual" type="button" aria-haspopup="dialog" hidden disabled>复制 / TXT</button>

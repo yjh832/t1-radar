@@ -326,7 +326,7 @@ const tradePlan=(()=>{
   $('planExport').disabled=!n;
   $('planTide').disabled=!n||importing;
   $('planTide').textContent='发送到观潮 · '+n+' 只';
-  $('planTide').title='将'+(selecting?'勾选标的':'当前可导出列表')+'设为本浏览器的观潮计划，保留自选';
+  $('planTide').title='将'+(selecting?'勾选标的':'当前可导出列表')+'发送到观潮计划，保留持仓和当前页面';
   $('planExportLabel').textContent=(selecting?'导出已选':'一键导出')+' CSV · '+n+' 只';
   const scope=(selecting?'手动勾选':$('planSource').selectedOptions[0].textContent)+(stage?' · '+stages[stage]:'');
   star.disabled=manualButton.disabled=importing||!n;
@@ -531,7 +531,7 @@ const tradePlan=(()=>{
   }
   return rows;
  }
- // Both Pages sites share an origin. Only the current tab can consume this handoff.
+ // Snapshot only the eligible selection. Never navigate or put codes in the URL.
  $('planTide').onclick=()=>{
   if(importing)return;
   const rows=checkedWatchRows();
@@ -545,14 +545,18 @@ const tradePlan=(()=>{
   }
   const items=rows.map(s=>{
    const {min:low,max:high,median:med,lots,trigger,floor}=s.decision;
-   return {k:(s.code.startsWith('6')?'sh':'sz')+s.code,n:s.name,price:s.close,low,high,med,lots,trigger,floor};
+   const info=typeof stockThemes!=='undefined'?stockThemes.planContext?.(s.code):null;
+   const theme=String(info?.theme||s.sector||'').replace(/[<>\r\n]/g,'').slice(0,36);
+   const source=s.sources.map(x=>name[x.mode]).filter(Boolean).join('、').slice(0,36);
+   return {source,theme,k:(s.code.startsWith('6')?'sh':'sz')+s.code,n:s.name,price:s.close,low,high,med,lots,trigger,floor};
   });
   const {money,normal,volume,strong,strongVol,buy,near,single}=rows[0].decision.settings;
   const data={v:1,base:model.base,target:model.target||'',at:Date.now(),items,rules:{money,normal,volume,strong,strongVol,buy,near,single}};
-  try{
-   sessionStorage.setItem('tide:incoming-v1',JSON.stringify(data));
-   location.assign('/market-pulse-board/?view=plan&from=t1&rev=mobile2');
-  }catch{toast('无法暂存名单，请在允许网站存储的浏览器中重试')}
+  if(!window.TideDelivery){toast('发送模块加载失败，请刷新 T1 后重试');return}
+  if(items.some(r=>r.low>r.high)){
+   toast('部分标的高开范围没有交集，请调整筛选或取消勾选后再发');return
+  }
+  TideDelivery.submit(data);
  };
  $('planExport').onclick=()=>{
   const rows=currentSelection();
